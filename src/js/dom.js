@@ -20,6 +20,7 @@ export function el(tag, attrs = {}, ...children) {
   return node;
 }
 
+/** Replaces a container's content. Skips false/null/undefined/'' so `cond && el(...)` is safe. */
 export function render(container, ...nodes) {
-  container.replaceChildren(...nodes);
+  container.replaceChildren(...nodes.flat().filter((n) => n !== false && n !== null && n !== undefined && n !== ''));
 }

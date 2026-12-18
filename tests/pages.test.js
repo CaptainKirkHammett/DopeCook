@@ -202,6 +202,14 @@ test('frontend pages render and talk to the API correctly', async (t) => {
     assert.ok(dom.window.localStorage.getItem('dc:recipes:ingredients'), 'kept on the phone for next time');
   });
 
+  await t.test('no stray false/null text on any page', async () => {
+    for (const hash of ['#/', '#/recipes/new', '#/recipes/7', '#/recipes/7/edit', '#/deleted']) {
+      await go(dom, hash);
+      await tick();
+      assert.doesNotMatch($('#app').textContent, /\bfalse\b|\bnull\b|\bundefined\b/, hash);
+    }
+  });
+
   await t.test('a bad amount is caught before sending', async () => {
     await go(dom, '#/recipes/new');
     const before = calls.length;
@@ -261,6 +269,7 @@ test('frontend pages render and talk to the API correctly', async (t) => {
     // edit: make photo 23 the cover, remove photo 21 (the old cover)
     await go(dom, '#/recipes/9/edit');
     assert.equal($$('.photo-tile').length, 3);
+    assert.doesNotMatch($('.photo-field').textContent, /false|null|undefined/, 'no stray false text');
     assert.ok($$('.photo-tile')[0].classList.contains('is-cover'));
     assert.match($('.photo-buttons').textContent, /3 \/ 10/);
     $('[aria-label="Make photo 3 the cover"]').click();
