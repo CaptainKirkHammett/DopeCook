@@ -24,6 +24,7 @@ Read `SPEC.md` for the full product spec. This file covers how to work in the re
     api.js               fetch wrapper (handles 401 → login, slow-request message)
     scaling.js           pure scaling/rounding logic (unit-tested)
     pages/               one module per page
+  staticwebapp.config.json  routes, fallback, security headers, API runtime (must live in /src)
 /api                     Azure Functions (api_location)
   package.json
   src/functions/         one file per endpoint group
@@ -32,13 +33,12 @@ Read `SPEC.md` for the full product spec. This file covers how to work in the re
   src/lib/ai.js          provider-agnostic chat call + JSON validation
 /db/migrations           NNN_description.sql, applied manually in Azure portal Query editor
 /tests                   node:test unit tests (scaling, auth token, matching)
-staticwebapp.config.json routes, navigation fallback, security headers
 SPEC.md  SETUP.md  CLAUDE.md
 ```
 
 ## Rules
 - **Never commit secrets.** All secrets come from environment variables (see SPEC §10). Use `local.settings.json` only locally and keep it in `.gitignore`.
-- **Every API endpoint except `login` must go through `requireAuth`.** Add a test or a checklist note whenever you add an endpoint.
+- **Every API endpoint except `login` and `health` (which returns no data) must go through `requireAuth`.** Add a test or a checklist note whenever you add an endpoint.
 - **Parameterized SQL only** (`request.input(...)`). Never build SQL from strings.
 - Recipe updates that touch ingredients/steps run in a **single transaction**.
 - List endpoints must **never select `ImageData`**.
@@ -51,7 +51,7 @@ SPEC.md  SETUP.md  CLAUDE.md
 - Accessibility basics: labels on inputs, alt text on photos (recipe title), focus states.
 
 ## Testing
-- `node --test tests/` — run before every commit. Scaling and rounding logic must stay fully covered.
+- `npm test` (runs `node --test tests/*.test.js`) — run before every commit. Scaling and rounding logic must stay fully covered.
 - API logic that doesn't need the DB (auth tokens, JSON validation, ingredient matching) gets unit tests too.
 - If something can only be verified on the live site, finish your reply with a short "Check after deploy" list.
 
@@ -60,4 +60,4 @@ SPEC.md  SETUP.md  CLAUDE.md
 - Work on `main` for small changes. For bigger features use a branch + PR: Static Web Apps creates a preview URL for each PR (note: previews use the same database).
 
 ## Current milestone
-Start with milestone 1 in `SPEC.md` §11 and work down. Update this line as milestones complete.
+Milestone 1 (skeleton) done. Next: milestone 2 (database connection). `001_init.sql` has already been applied in Azure. Update this line as milestones complete.

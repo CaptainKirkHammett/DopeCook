@@ -1,0 +1,14 @@
+{
+  "name": "dopecook-api",
+  "version": "0.1.0",
+  "private": true,
+  "description": "DopeCook API (Azure Functions, managed by Static Web Apps)",
+  "type": "module",
+  "main": "src/functions/*.js",
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@azure/functions": "^4.5.0"
+  }
+}
