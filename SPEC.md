@@ -138,7 +138,7 @@ Schema lives in `db/migrations/NNN_description.sql`, applied by hand in the Azur
   - Friendly rounding (see §6.6).
 - Ingredient list with amounts; steps numbered.
 - **Cooking mode** toggle: larger text, tap ingredients/steps to tick them off, keeps the screen awake (Screen Wake Lock API, fail silently if unsupported).
-- Edit and Hide buttons.
+- Edit and Delete buttons. Delete is a soft delete (`IsHidden = 1`); deleted recipes appear on a "Recently deleted" page (linked at the bottom of the list) where they can be restored.
 
 ### 6.3 Add / edit recipe
 - Fields: title, description, base servings, prep/cook minutes, category, tags, added by.
@@ -222,6 +222,7 @@ Schema lives in `db/migrations/NNN_description.sql`, applied by hand in the Azur
 | PUT | `/recipes/{id}` | Update (replaces ingredients and steps in one transaction) |
 | POST | `/recipes/{id}/hide` | Soft delete |
 | POST | `/recipes/{id}/unhide` | Restore |
+| GET | `/deleted-recipes` | Recently deleted (hidden) recipes, for the restore page |
 | PUT | `/recipes/{id}/photo` | Upload or replace photo |
 | DELETE | `/recipes/{id}/photo` | Remove photo |
 | GET | `/photos/{recipeId}` | Photo bytes |

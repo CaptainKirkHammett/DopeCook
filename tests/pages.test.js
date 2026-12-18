@@ -224,6 +224,35 @@ test('frontend pages render and talk to the API correctly', async (t) => {
     assert.equal(dom.window.location.hash, '#/recipes/9');
   });
 
+  await t.test('delete moves a recipe to Recently deleted, where it can be restored', async () => {
+    responses['POST /api/recipes/7/hide'] = [200, { ok: true }];
+    responses['POST /api/recipes/7/unhide'] = [200, { ok: true }];
+    responses['GET /api/deleted-recipes'] = [200, { recipes: [
+      { RecipeId: 7, Title: 'Salmon soup', Category: 'Soup', AddedBy: 'kir', DeletedAt: '2026-12-18T21:00:00Z' }
+    ] }];
+
+    await go(dom, '#/recipes/7');
+    const del = $$('.recipe button').find((b) => b.textContent === 'Delete');
+    assert.ok(del, 'Delete button (was Hide)');
+    del.click();
+    await tick();
+    assert.ok(calls.some((c) => c.method === 'POST' && c.url === '/api/recipes/7/hide'));
+    assert.equal(dom.window.location.hash, '#/');
+    assert.match($('.toast').textContent, /Recipe deleted/);
+
+    await go(dom, '#/');
+    assert.ok($$('a').some((a) => a.getAttribute('href') === '#/deleted'), 'link to Recently deleted');
+
+    await go(dom, '#/deleted');
+    assert.match($('.deleted-list').textContent, /Salmon soup/);
+    assert.match($('.deleted-list').textContent, /deleted 18 Dec 2026/);
+    $('.deleted-item button').click();
+    await tick();
+    assert.ok(calls.some((c) => c.method === 'POST' && c.url === '/api/recipes/7/unhide'));
+    assert.match($('.deleted-list').textContent, /Nothing here/);
+    assert.match($('.toast').textContent, /restored/);
+  });
+
   await t.test('401 sends you to login and clears the saved recipes', async () => {
     responses['GET /api/recipes'] = [401, { error: 'Not logged in' }];
     dom.window.localStorage.removeItem('dc:recipes:list');

@@ -12,14 +12,14 @@ import { minutesLabel } from './recipes.js';
 
 const MAX_SERVINGS = 200;
 
-async function hideRecipe(id) {
-  if (!confirm('Hide this recipe? You can undo right after.')) return;
+async function deleteRecipe(id) {
+  if (!confirm('Delete this recipe? You can restore it later from "Recently deleted".')) return;
   try {
     await api(`recipes/${id}/hide`, { method: 'POST' });
     removeCache(keys.recipe(id));
     removeCache(keys.list);
     location.hash = '#/';
-    toast('Recipe hidden.', {
+    toast('Recipe deleted.', {
       actionLabel: 'Undo',
       onAction: async () => {
         await api(`recipes/${id}/unhide`, { method: 'POST' });
@@ -156,7 +156,7 @@ function view(r, state, { updating = false } = {}) {
     r.Tags && el('p', { class: 'muted small' }, `Tags: ${r.Tags}`),
     !state.cooking && el('div', { class: 'page-actions' },
       el('a', { class: 'btn btn-primary', href: `#/recipes/${r.RecipeId}/edit` }, 'Edit'),
-      el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => hideRecipe(r.RecipeId) }, 'Hide')
+      el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => deleteRecipe(r.RecipeId) }, 'Delete')
     )
   ];
   article.append(...parts.filter((p) => p !== false && p !== null && p !== undefined && p !== ''));
@@ -181,7 +181,8 @@ export async function recipePage({ container, isActive, id }) {
     if (!isActive()) return;
     if (recipe.IsHidden) {
       render(container, el('section', { class: 'card' },
-        el('h2', {}, 'This recipe is hidden'),
+        el('h2', {}, 'This recipe is deleted'),
+        el('p', { class: 'muted' }, 'It is kept in Recently deleted until you restore it.'),
         el('button', { type: 'button', class: 'btn btn-primary', onclick: async () => {
           await api(`recipes/${id}/unhide`, { method: 'POST' });
           removeCache(keys.list);

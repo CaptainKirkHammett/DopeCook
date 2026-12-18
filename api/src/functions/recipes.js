@@ -3,8 +3,9 @@
 //   GET  /api/recipes/{id}           one recipe with ingredients and steps
 //   POST /api/recipes                create
 //   PUT  /api/recipes/{id}           update (replaces ingredients and steps)
-//   POST /api/recipes/{id}/hide      soft delete
+//   POST /api/recipes/{id}/hide      soft delete ("Delete" in the UI)
 //   POST /api/recipes/{id}/unhide    restore
+//   GET  /api/deleted-recipes        recently deleted (hidden) recipes, newest first
 import { app } from '@azure/functions';
 import { requireAuth } from '../lib/auth.js';
 import { query, transaction, sql } from '../lib/db.js';
@@ -206,3 +207,22 @@ for (const [name, hidden] of [['hide', true], ['unhide', false]]) {
     })
   });
 }
+
+app.http('recipesDeleted', {
+  methods: ['GET'],
+  authLevel: 'anonymous',
+  route: 'deleted-recipes',
+  handler: requireAuth(async (request, context) => {
+    try {
+      const result = await query(
+        `SELECT r.RecipeId, r.Title, r.Category, r.AddedBy, r.UpdatedAt AS DeletedAt
+         FROM dbo.Recipes r
+         WHERE r.IsHidden = 1
+         ORDER BY r.UpdatedAt DESC`
+      );
+      return { status: 200, jsonBody: { recipes: result.recordset } };
+    } catch (err) {
+      return serverError(context, err);
+    }
+  })
+});

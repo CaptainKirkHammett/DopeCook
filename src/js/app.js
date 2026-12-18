@@ -4,6 +4,7 @@
 //   #/recipes/new           add recipe
 //   #/recipes/{id}          view recipe
 //   #/recipes/{id}/edit     edit recipe
+//   #/deleted               recently deleted recipes (restore)
 import { api } from './api.js';
 import { el, render } from './dom.js';
 import { clearRecipeCache } from './cache.js';
@@ -12,6 +13,7 @@ import { loginPage } from './pages/login.js';
 import { recipesPage } from './pages/recipes.js';
 import { recipePage } from './pages/recipe.js';
 import { editPage } from './pages/edit.js';
+import { deletedPage } from './pages/deleted.js';
 
 const container = document.getElementById('app');
 const logoutButton = document.getElementById('logout');
@@ -31,6 +33,7 @@ async function route() {
   if (hash === '#/login') return loginPage(container);
   if (hash === '#/' || hash === '#') return recipesPage(ctx);
   if (hash === '#/recipes/new') return editPage({ ...ctx, id: null });
+  if (hash === '#/deleted') return deletedPage(ctx);
 
   let match = hash.match(/^#\/recipes\/(\d+)$/);
   if (match) return recipePage({ ...ctx, id: Number(match[1]) });

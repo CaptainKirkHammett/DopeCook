@@ -29,13 +29,14 @@ function view(recipes, { updating = false } = {}) {
     el('a', { class: 'btn btn-primary', href: '#/recipes/new' }, '+ Add recipe'),
     updating && el('span', { class: 'muted small', 'aria-live': 'polite' }, 'Updating…')
   );
+  const footer = el('p', { class: 'list-footer' }, el('a', { href: '#/deleted' }, 'Recently deleted'));
   if (!recipes.length) {
     return [header, el('section', { class: 'card empty' },
       el('h2', {}, 'No recipes yet'),
       el('p', {}, 'Add the first one!')
-    )];
+    ), footer];
   }
-  return [header, el('ul', { class: 'recipe-grid' }, recipes.map(recipeCard))];
+  return [header, el('ul', { class: 'recipe-grid' }, recipes.map(recipeCard)), footer];
 }
 
 export async function recipesPage({ container, isActive }) {
