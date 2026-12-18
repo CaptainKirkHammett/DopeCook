@@ -75,8 +75,59 @@ test('frontend pages render and talk to the API correctly', async (t) => {
     await go(dom, '#/recipes/7');
     const text = $('#app').textContent;
     assert.match(text, /400 g salmon/);
+    assert.equal($('#servings').value, '4');
     assert.match(text, /dill, to taste/);
     assert.equal($$('.steps li').length, 2);
+  });
+
+  await t.test('servings scaler rescales amounts and keeps non-scaling ones', async () => {
+    await go(dom, '#/recipes/7');
+    const amounts = () => $$('.ingredients .amount').map((a) => a.textContent);
+    assert.deepEqual(amounts(), ['400 g'], 'dill has no amount');
+    const plus = $('[aria-label="More servings"]');
+    plus.click(); plus.click(); // 4 → 6
+    assert.equal($('#servings').value, '6');
+    assert.deepEqual(amounts(), ['600 g']);
+    $('[aria-label="Fewer servings"]').click(); // 5
+    assert.deepEqual(amounts(), ['500 g']);
+    const input = $('#servings');
+    input.value = '1,5';
+    input.dispatchEvent(new dom.window.Event('change'));
+    assert.equal(input.value, '1.5');
+    assert.deepEqual(amounts(), ['150 g']);
+    const reset = [...$$('.servings button')].find((b) => b.textContent === 'Reset');
+    assert.equal(reset.hidden, false);
+    reset.click();
+    assert.deepEqual(amounts(), ['400 g']);
+  });
+
+  await t.test('cooking mode: tick off items, requests screen-on, hides edit buttons', async () => {
+    let requested = 0;
+    Object.defineProperty(dom.window.navigator, 'wakeLock', {
+      configurable: true,
+      value: { request: async () => { requested += 1; return { release: async () => {}, addEventListener() {} }; } }
+    });
+    Object.defineProperty(globalThis, 'navigator', { configurable: true, value: dom.window.navigator });
+    await go(dom, '#/recipes/7');
+    const cookBtn = [...$$('button')].find((b) => b.textContent === 'Cooking mode');
+    cookBtn.click();
+    await tick(5);
+    assert.ok($('.recipe.cooking'));
+    assert.equal(requested, 1);
+    assert.equal([...$$('a.btn')].some((a) => a.textContent === 'Edit'), false);
+    const firstStep = $('.steps li');
+    assert.equal(firstStep.getAttribute('role'), 'checkbox');
+    firstStep.click();
+    assert.equal(firstStep.getAttribute('aria-checked'), 'true');
+    assert.ok(firstStep.classList.contains('done'));
+    firstStep.click();
+    assert.equal(firstStep.getAttribute('aria-checked'), 'false');
+    // servings change keeps cooking mode
+    $('[aria-label="More servings"]').click();
+    assert.ok($('.recipe.cooking'));
+    [...$$('button')].find((b) => b.textContent === 'Stop cooking').click();
+    assert.equal($('.recipe.cooking'), null);
+    assert.equal($('.steps li').getAttribute('role'), null, 'not tickable outside cooking mode');
   });
 
   await t.test('second visit renders instantly from the saved copy', async () => {

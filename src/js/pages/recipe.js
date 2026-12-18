@@ -1,19 +1,15 @@
-// Single recipe view. Saved copy first, quiet refresh second.
+// Single recipe view with servings scaler and cooking mode.
+// Saved copy first, quiet refresh second; the scaler/cooking state survives the refresh.
 import { api } from '../api.js';
 import { el, render } from '../dom.js';
 import { readCache, writeCache, removeCache, keys } from '../cache.js';
-import { formatQuantity } from '../quantity.js';
+import { formatQuantity, parseQuantity } from '../quantity.js';
+import { scaledAmountText } from '../scaling.js';
+import { keepScreenOn, releaseScreen, wakeLockSupported } from '../wakelock.js';
 import { toast } from '../toast.js';
 import { minutesLabel } from './recipes.js';
 
-function ingredientLine(ing) {
-  const amount = [formatQuantity(ing.Quantity), ing.Unit].filter(Boolean).join(' ');
-  return el('li', {},
-    amount && el('span', { class: 'amount' }, amount), amount && ' ',
-    el('span', {}, ing.Name),
-    ing.Note && el('span', { class: 'muted' }, `, ${ing.Note}`)
-  );
-}
+const MAX_SERVINGS = 200;
 
 async function hideRecipe(id) {
   if (!confirm('Hide this recipe? You can undo right after.')) return;
@@ -35,36 +31,143 @@ async function hideRecipe(id) {
   }
 }
 
-function view(r, { updating = false } = {}) {
+/** A list item that can be ticked off by tapping (or Space/Enter) in cooking mode. */
+function tickable(content, key, state) {
+  const li = el('li', {}, ...content);
+  const sync = () => {
+    const done = state.done.has(key);
+    li.classList.toggle('done', done);
+    if (state.cooking) {
+      li.setAttribute('role', 'checkbox');
+      li.setAttribute('aria-checked', String(done));
+      li.tabIndex = 0;
+    } else {
+      li.removeAttribute('role');
+      li.removeAttribute('aria-checked');
+      li.removeAttribute('tabindex');
+    }
+  };
+  const toggle = () => {
+    if (!state.cooking) return;
+    if (state.done.has(key)) state.done.delete(key); else state.done.add(key);
+    sync();
+  };
+  li.addEventListener('click', toggle);
+  li.addEventListener('keydown', (e) => {
+    if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); toggle(); }
+  });
+  sync();
+  return li;
+}
+
+function ingredientItems(r, state) {
+  return r.ingredients.map((ing, i) => {
+    const amount = scaledAmountText(ing, r.BaseServings, state.servings);
+    return tickable([
+      amount && el('span', { class: 'amount' }, amount), amount && ' ',
+      el('span', {}, ing.Name),
+      ing.Note && el('span', { class: 'muted' }, `, ${ing.Note}`)
+    ], `i${i}`, state);
+  });
+}
+
+function servingsControl(r, state, onChange) {
+  const input = el('input', {
+    // type="text" + decimal keypad: number fields reject "1,5" on some phones.
+    id: 'servings', type: 'text', inputmode: 'decimal', autocomplete: 'off',
+    value: formatQuantity(state.servings), class: 'servings-input'
+  });
+  const set = (value) => {
+    const n = Math.min(MAX_SERVINGS, Math.max(0.5, Math.round(value * 2) / 2));
+    if (!Number.isFinite(n)) return;
+    state.servings = n;
+    input.value = formatQuantity(n);
+    onChange();
+  };
+  input.addEventListener('change', () => {
+    const n = parseQuantity(input.value);
+    if (n > 0) set(n); else input.value = formatQuantity(state.servings);
+  });
+  const step = (delta) => set(state.servings >= 1 || delta > 0 ? Math.floor(state.servings) + delta : 0.5);
+
+  const reset = el('button', { type: 'button', class: 'btn btn-quiet btn-small', onclick: () => set(Number(r.BaseServings)) }, 'Reset');
+  const box = el('div', { class: 'servings' },
+    el('label', { for: 'servings' }, 'Servings'),
+    el('button', { type: 'button', class: 'btn btn-quiet btn-small', 'aria-label': 'Fewer servings',
+      onclick: () => step(-1) }, '−'),
+    input,
+    el('button', { type: 'button', class: 'btn btn-quiet btn-small', 'aria-label': 'More servings',
+      onclick: () => step(1) }, '+'),
+    reset
+  );
+  const syncReset = () => { reset.hidden = state.servings === Number(r.BaseServings); };
+  syncReset();
+  return { box, syncReset };
+}
+
+function view(r, state, { updating = false } = {}) {
   const meta = [
     minutesLabel(r),
     r.Category,
-    `${formatQuantity(r.BaseServings)} servings`,
     r.AddedBy && `Added by ${r.AddedBy}`
   ].filter(Boolean).join(' · ');
 
-  return el('article', { class: 'card recipe' },
+  const ingredientsList = el('ul', { class: 'ingredients' });
+  const renderIngredients = () => render(ingredientsList, ...ingredientItems(r, state));
+  renderIngredients();
+
+  const { box: servingsBox, syncReset } = servingsControl(r, state, () => { renderIngredients(); syncReset(); });
+
+  const stepsList = r.steps.length > 0
+    ? el('ol', { class: 'steps' }, r.steps.map((s, i) => tickable([s], `s${i}`, state)))
+    : null;
+
+  const article = el('article', { class: `card recipe${state.cooking ? ' cooking' : ''}` });
+
+  const cookButton = el('button', {
+    type: 'button', class: 'btn btn-quiet', 'aria-pressed': String(state.cooking),
+    onclick: () => {
+      state.cooking = !state.cooking;
+      if (state.cooking) keepScreenOn(); else releaseScreen();
+      // Re-render so tick-off behaviour and roles update.
+      render(article.parentElement, view(r, state));
+    }
+  }, state.cooking ? 'Stop cooking' : 'Cooking mode');
+
+  article.append(
     el('p', { class: 'back' }, el('a', { href: '#/' }, '← All recipes'),
       updating && el('span', { class: 'muted small' }, ' Updating…')),
     el('h2', {}, r.Title),
-    el('p', { class: 'muted' }, meta),
+    meta && el('p', { class: 'muted' }, meta),
     r.Description && el('p', {}, r.Description),
+    el('div', { class: 'recipe-tools' }, servingsBox, cookButton),
+    state.cooking && el('p', { class: 'muted small' },
+      'Tap ingredients and steps to tick them off.',
+      wakeLockSupported() ? ' The screen stays on.' : ''),
     el('h3', {}, 'Ingredients'),
-    el('ul', { class: 'ingredients' }, r.ingredients.map(ingredientLine)),
-    r.steps.length > 0 && el('h3', {}, 'Steps'),
-    r.steps.length > 0 && el('ol', { class: 'steps' }, r.steps.map((s) => el('li', {}, s))),
+    ingredientsList,
+    stepsList && el('h3', {}, 'Steps'),
+    stepsList,
     r.Tags && el('p', { class: 'muted small' }, `Tags: ${r.Tags}`),
-    el('div', { class: 'page-actions' },
+    !state.cooking && el('div', { class: 'page-actions' },
       el('a', { class: 'btn btn-primary', href: `#/recipes/${r.RecipeId}/edit` }, 'Edit'),
       el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => hideRecipe(r.RecipeId) }, 'Hide')
     )
   );
+  return article;
 }
 
 export async function recipePage({ container, isActive, id }) {
   const cached = readCache(keys.recipe(id));
-  if (cached) render(container, view(cached, { updating: true }));
-  else render(container, el('p', { class: 'status' }, 'Loading recipe…'));
+  let state = null;
+  const newState = (r) => ({ servings: Number(r.BaseServings), cooking: false, done: new Set() });
+
+  if (cached) {
+    state = newState(cached);
+    render(container, view(cached, state, { updating: true }));
+  } else {
+    render(container, el('p', { class: 'status' }, 'Loading recipe…'));
+  }
 
   try {
     const { recipe } = await api(`recipes/${id}`, { quiet: Boolean(cached) });
@@ -81,12 +184,18 @@ export async function recipePage({ container, isActive, id }) {
       ));
       return;
     }
-    render(container, view(recipe));
+    // Keep servings/cooking/ticks unless the recipe itself changed shape.
+    const sameShape = cached
+      && cached.ingredients.length === recipe.ingredients.length
+      && cached.steps.length === recipe.steps.length
+      && Number(cached.BaseServings) === Number(recipe.BaseServings);
+    if (!state || !sameShape) state = newState(recipe);
+    render(container, view(recipe, state));
   } catch (err) {
     if (err.status === 401 || !isActive()) return;
     if (err.status === 404) removeCache(keys.recipe(id));
     if (cached && err.status !== 404) {
-      render(container, view(cached), el('p', { class: 'status error' }, `Showing the saved copy. ${err.message}`));
+      render(container, view(cached, state), el('p', { class: 'status error' }, `Showing the saved copy. ${err.message}`));
     } else {
       render(container, el('p', { class: 'status error' }, err.message), el('p', {}, el('a', { href: '#/' }, '← All recipes')));
     }

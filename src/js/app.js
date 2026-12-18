@@ -7,6 +7,7 @@
 import { api } from './api.js';
 import { el, render } from './dom.js';
 import { clearRecipeCache } from './cache.js';
+import { releaseScreen } from './wakelock.js';
 import { loginPage } from './pages/login.js';
 import { recipesPage } from './pages/recipes.js';
 import { recipePage } from './pages/recipe.js';
@@ -24,6 +25,7 @@ async function route() {
   const mine = ++routeNumber;
   const ctx = { container, isActive: () => mine === routeNumber };
   logoutButton.hidden = hash === '#/login';
+  releaseScreen(); // leaving a page always ends cooking mode's screen-on
   window.scrollTo(0, 0);
 
   if (hash === '#/login') return loginPage(container);

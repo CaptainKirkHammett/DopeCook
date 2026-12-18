@@ -27,6 +27,7 @@ Read `SPEC.md` for the full product spec. This file covers how to work in the re
     quantity.js          parse typed amounts ("1,5", "1/2", "½")
     toast.js             bottom message bar with optional Undo
     scaling.js           pure scaling/rounding logic (unit-tested)
+    wakelock.js          keeps the screen on in cooking mode (released on every route change)
     pages/               one module per page
   staticwebapp.config.json  routes, fallback, security headers, API runtime (must live in /src)
 /api                     Azure Functions (api_location)
@@ -64,4 +65,4 @@ SPEC.md  SETUP.md  CLAUDE.md
 - Work on `main` for small changes. For bigger features use a branch + PR: Static Web Apps creates a preview URL for each PR (note: previews use the same database).
 
 ## Current milestone
-Milestones 1–4 done (skeleton, DB, login, recipes view/add/edit/hide) plus instant loading from the phone cache (show saved copy, refresh quietly). Next: milestone 5 (scaling module + servings control + cooking mode). `001_init.sql` has been applied in Azure. DB access goes through `query()` in `api/src/lib/db.js`; DOM is built with `el()` from `src/js/dom.js` (no innerHTML). Update this line as milestones complete.
+Milestones 1–4 done (skeleton, DB, login, recipes view/add/edit/hide) plus instant loading from the phone cache, and milestone 5 (servings scaler, cooking mode with tick-off + screen-on). Next: milestone 6 (dish photos). Number-like inputs use type="text" + inputmode="decimal" + parseQuantity(), because type="number" rejects "1,5" on some phones. `001_init.sql` has been applied in Azure. DB access goes through `query()` in `api/src/lib/db.js`; DOM is built with `el()` from `src/js/dom.js` (no innerHTML). Update this line as milestones complete.
