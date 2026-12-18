@@ -211,6 +211,10 @@ test('frontend pages render and talk to the API correctly', async (t) => {
     const img = $('.recipe-photo');
     assert.ok(img);
     assert.equal(img.getAttribute('alt'), 'Photo stew', 'alt text is the recipe title');
+    const ingredients = $('.recipe .ingredients');
+    assert.ok(ingredients.compareDocumentPosition(img) & dom.window.Node.DOCUMENT_POSITION_FOLLOWING, 'photo comes after the ingredients');
+    const stepsHeading = [...$$('.recipe h3')].find((h) => h.textContent === 'Steps');
+    assert.ok(img.compareDocumentPosition(stepsHeading) & dom.window.Node.DOCUMENT_POSITION_FOLLOWING, 'photo comes before the steps');
 
     await go(dom, '#/recipes/9/edit');
     assert.ok($('.photo-preview'), 'current photo previewed');

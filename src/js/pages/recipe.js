@@ -139,9 +139,6 @@ function view(r, state, { updating = false } = {}) {
   const parts = [
     el('p', { class: 'back' }, el('a', { href: '#/' }, '← All recipes'),
       updating && el('span', { class: 'muted small' }, ' Updating…')),
-    r.HasPhoto && el('img', {
-      class: 'recipe-photo', src: photoUrl(r.RecipeId, r.PhotoUpdatedAt), alt: r.Title, decoding: 'async'
-    }),
     el('h2', {}, r.Title),
     meta && el('p', { class: 'muted' }, meta),
     r.Description && el('p', {}, r.Description),
@@ -151,6 +148,9 @@ function view(r, state, { updating = false } = {}) {
       wakeLockSupported() ? ' The screen stays on.' : ''),
     el('h3', {}, 'Ingredients'),
     ingredientsList,
+    r.HasPhoto && el('img', {
+      class: 'recipe-photo', src: photoUrl(r.RecipeId, r.PhotoUpdatedAt), alt: r.Title, loading: 'lazy', decoding: 'async'
+    }),
     stepsList && el('h3', {}, 'Steps'),
     stepsList,
     r.Tags && el('p', { class: 'muted small' }, `Tags: ${r.Tags}`),

@@ -397,12 +397,13 @@ input.servings-input { width: 4.2rem; padding: 0.45rem; text-align: center; font
 
 .recipe-photo {
   display: block;
-  width: calc(100% + 2.8rem);
-  margin: 0.25rem -1.4rem 1rem;
+  width: 100%;
+  margin: 1.25rem 0 0.5rem;
   max-height: 60vh;
   object-fit: cover;
-  border-top: 3px solid #000;
-  border-bottom: 3px solid var(--neon-pink);
+  border: 3px solid #000;
+  border-radius: 18px;
+  box-shadow: 0 0 0 2px var(--neon-pink), 0 0 20px rgba(255, 0, 255, 0.35);
   background: rgba(10, 0, 25, 0.6);
 }
 .recipe.cooking .recipe-photo { max-height: 25vh; }
