@@ -78,6 +78,7 @@ test('frontend pages render and talk to the API correctly', async (t) => {
     assert.equal($('#servings').value, '4');
     assert.match(text, /dill, to taste/);
     assert.equal($$('.steps li').length, 2);
+    assert.doesNotMatch($('.recipe').textContent, /false|null|undefined/, 'no stray false/null text');
   });
 
   await t.test('servings scaler rescales amounts and keeps non-scaling ones', async () => {
@@ -114,6 +115,7 @@ test('frontend pages render and talk to the API correctly', async (t) => {
     await tick(5);
     assert.ok($('.recipe.cooking'));
     assert.equal(requested, 1);
+    assert.doesNotMatch($('.recipe').textContent, /false|null|undefined/);
     assert.equal([...$$('a.btn')].some((a) => a.textContent === 'Edit'), false);
     const firstStep = $('.steps li');
     assert.equal(firstStep.getAttribute('role'), 'checkbox');

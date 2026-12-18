@@ -134,7 +134,8 @@ function view(r, state, { updating = false } = {}) {
     }
   }, state.cooking ? 'Stop cooking' : 'Cooking mode');
 
-  article.append(
+  // Native append() would print false/null as text, so drop empty parts first.
+  const parts = [
     el('p', { class: 'back' }, el('a', { href: '#/' }, '← All recipes'),
       updating && el('span', { class: 'muted small' }, ' Updating…')),
     el('h2', {}, r.Title),
@@ -153,7 +154,8 @@ function view(r, state, { updating = false } = {}) {
       el('a', { class: 'btn btn-primary', href: `#/recipes/${r.RecipeId}/edit` }, 'Edit'),
       el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => hideRecipe(r.RecipeId) }, 'Hide')
     )
-  );
+  ];
+  article.append(...parts.filter((p) => p !== false && p !== null && p !== undefined && p !== ''));
   return article;
 }
 

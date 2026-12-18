@@ -18,7 +18,8 @@ Read `SPEC.md` for the full product spec. This file covers how to work in the re
 ```
 /src                     static site (app_location)
   index.html
-  css/
+  css/style.css          dope.town look: neon colors, Barrio/Space Mono/Orbitron, chunky black-outlined buttons
+  fonts/                 self-hosted woff2 fonts (OFL) — no Google Fonts, the CSP only allows 'self'
   js/
     app.js               router + bootstrapping
     api.js               fetch wrapper (handles 401 → login, slow-request message; quiet: true for background refresh)
@@ -65,4 +66,4 @@ SPEC.md  SETUP.md  CLAUDE.md
 - Work on `main` for small changes. For bigger features use a branch + PR: Static Web Apps creates a preview URL for each PR (note: previews use the same database).
 
 ## Current milestone
-Milestones 1–4 done (skeleton, DB, login, recipes view/add/edit/hide) plus instant loading from the phone cache, and milestone 5 (servings scaler, cooking mode with tick-off + screen-on). Next: milestone 6 (dish photos). Number-like inputs use type="text" + inputmode="decimal" + parseQuantity(), because type="number" rejects "1,5" on some phones. `001_init.sql` has been applied in Azure. DB access goes through `query()` in `api/src/lib/db.js`; DOM is built with `el()` from `src/js/dom.js` (no innerHTML). Update this line as milestones complete.
+Milestones 1–4 done (skeleton, DB, login, recipes view/add/edit/hide) plus instant loading from the phone cache, and milestone 5 (servings scaler, cooking mode with tick-off + screen-on). Visual style now matches dope.town (keep recipe text calm/readable; respect prefers-reduced-motion). Next: milestone 6 (dish photos). Number-like inputs use type="text" + inputmode="decimal" + parseQuantity(), because type="number" rejects "1,5" on some phones. `001_init.sql` has been applied in Azure. DB access goes through `query()` in `api/src/lib/db.js`; DOM is built with `el()` from `src/js/dom.js` (no innerHTML); `el()` skips false/null children but native `append()` does not, so filter before using it. Update this line as milestones complete.
