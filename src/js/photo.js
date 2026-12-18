@@ -70,3 +70,28 @@ export function photoUrl(recipeId, photoUpdatedAt) {
   const v = photoUpdatedAt ? new Date(photoUpdatedAt).getTime() : 0;
   return `/api/photos/${recipeId}?v=${v}`;
 }
+
+/** URL for one specific photo (immutable per id). */
+export function photoItemUrl(photoId) {
+  return `/api/recipe-photos/${photoId}`;
+}
+
+export const MAX_PHOTOS = 10;
+
+/**
+ * Works out what to send to the server when a recipe form with photos is saved.
+ * items:       photos currently shown, in order: { key, photoId? } (existing) or { key, blob } (new)
+ * removed:     photoIds of existing photos the user removed
+ * coverKey:    key of the photo shown as cover
+ * coverTouched: true if the cover must be set explicitly (the user picked it, or the old cover was removed)
+ */
+export function planPhotoChanges({ items, removed, coverKey, coverTouched }) {
+  const uploads = items.filter((i) => i.blob);
+  const coverItem = items.find((i) => i.key === coverKey);
+  return {
+    deletes: [...removed],
+    uploads,
+    // null = leave it to the server (first photo becomes cover automatically)
+    cover: coverTouched && coverItem ? coverItem : null
+  };
+}

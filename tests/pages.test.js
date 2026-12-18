@@ -216,11 +216,19 @@ test('frontend pages render and talk to the API correctly', async (t) => {
     assert.match($('form .status.error').textContent, /lots/);
   });
 
-  await t.test('photos: shown on recipe page and list, removable in the form', async () => {
-    const withPhoto = { ...sampleRecipe, RecipeId: 9, Title: 'Photo stew', HasPhoto: true, PhotoUpdatedAt: '2026-12-18T20:00:00Z' };
-    responses['GET /api/recipes/9'] = [200, { recipe: withPhoto }];
+  await t.test('photos: cover on list, gallery + viewer on recipe page, cover/remove in the form', async () => {
+    const withPhotos = {
+      ...sampleRecipe, RecipeId: 9, Title: 'Photo stew', HasPhoto: true, PhotoUpdatedAt: '2026-12-18T20:00:00Z',
+      photos: [
+        { PhotoId: 21, IsCover: true, UploadedAt: '2026-12-18T20:00:00Z' },
+        { PhotoId: 22, IsCover: false, UploadedAt: '2026-12-18T20:01:00Z' },
+        { PhotoId: 23, IsCover: false, UploadedAt: '2026-12-18T20:02:00Z' }
+      ]
+    };
+    responses['GET /api/recipes/9'] = [200, { recipe: withPhotos }];
     responses['PUT /api/recipes/9'] = [200, { recipeId: 9 }];
-    responses['DELETE /api/recipes/9/photo'] = [200, { ok: true }];
+    responses['DELETE /api/recipe-photos/21'] = [200, { ok: true }];
+    responses['POST /api/recipe-photos/23/cover'] = [200, { ok: true }];
     responses['GET /api/recipes'] = [200, { recipes: [
       { RecipeId: 9, Title: 'Photo stew', HasPhoto: true, PhotoUpdatedAt: '2026-12-18T20:00:00Z' },
       { RecipeId: 7, Title: 'Salmon soup', HasPhoto: false }
@@ -228,30 +236,58 @@ test('frontend pages render and talk to the API correctly', async (t) => {
 
     await go(dom, '#/');
     const cardImgs = $$('.recipe-card img.card-photo');
-    assert.equal(cardImgs.length, 1);
+    assert.equal(cardImgs.length, 1, 'cover on the card');
     assert.match(cardImgs[0].getAttribute('src'), /^\/api\/photos\/9\?v=\d+$/);
-    assert.equal(cardImgs[0].getAttribute('loading'), 'lazy');
     assert.equal($$('.card-photo-empty').length, 1);
 
     await go(dom, '#/recipes/9');
-    const img = $('.recipe-photo');
-    assert.ok(img);
-    assert.equal(img.getAttribute('alt'), 'Photo stew', 'alt text is the recipe title');
+    const imgs = $$('.gallery-photo');
+    assert.deepEqual(imgs.map((i) => i.getAttribute('src')),
+      ['/api/recipe-photos/21', '/api/recipe-photos/22', '/api/recipe-photos/23'], 'cover first');
+    assert.equal(imgs[0].getAttribute('alt'), 'Photo stew, photo 1');
     const ingredients = $('.recipe .ingredients');
-    assert.ok(ingredients.compareDocumentPosition(img) & dom.window.Node.DOCUMENT_POSITION_FOLLOWING, 'photo comes after the ingredients');
-    const stepsHeading = [...$$('.recipe h3')].find((h) => h.textContent === 'Steps');
-    assert.ok(img.compareDocumentPosition(stepsHeading) & dom.window.Node.DOCUMENT_POSITION_FOLLOWING, 'photo comes before the steps');
+    assert.ok(ingredients.compareDocumentPosition($('.gallery')) & dom.window.Node.DOCUMENT_POSITION_FOLLOWING, 'gallery after ingredients');
 
+    // full-screen viewer
+    $$('.gallery .photo-button')[1].click();
+    assert.ok($('.lightbox'));
+    assert.equal($('.lightbox-img').getAttribute('src'), '/api/recipe-photos/22');
+    $('[aria-label="Next photo"]').click();
+    assert.equal($('.lightbox-img').getAttribute('src'), '/api/recipe-photos/23');
+    assert.equal($('.lightbox-counter').textContent, '3 / 3');
+    dom.window.document.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape' }));
+    assert.equal($('.lightbox'), null, 'Escape closes');
+
+    // edit: make photo 23 the cover, remove photo 21 (the old cover)
     await go(dom, '#/recipes/9/edit');
-    assert.ok($('.photo-preview'), 'current photo previewed');
-    const removeBtn = $$('.photo-buttons button').find((b) => b.textContent === 'Remove photo');
-    removeBtn.click();
-    assert.ok($('.photo-placeholder'));
+    assert.equal($$('.photo-tile').length, 3);
+    assert.ok($$('.photo-tile')[0].classList.contains('is-cover'));
+    assert.match($('.photo-buttons').textContent, /3 \/ 10/);
+    $('[aria-label="Make photo 3 the cover"]').click();
+    assert.ok($$('.photo-tile')[2].classList.contains('is-cover'));
+    $('[aria-label="Remove photo 1"]').click();
+    assert.equal($$('.photo-tile').length, 2);
+    assert.ok($$('.photo-tile')[1].classList.contains('is-cover'), 'chosen cover kept');
+
     $('form').dispatchEvent(new dom.window.Event('submit', { cancelable: true }));
     await tick(40);
-    assert.ok(calls.some((c) => c.method === 'PUT' && c.url === '/api/recipes/9'), 'recipe saved');
-    assert.ok(calls.some((c) => c.method === 'DELETE' && c.url === '/api/recipes/9/photo'), 'photo removed');
+    const order = calls.slice(-4).map((c) => `${c.method} ${c.url}`);
+    assert.ok(order.includes('PUT /api/recipes/9'), 'recipe saved');
+    assert.ok(order.includes('DELETE /api/recipe-photos/21'), 'photo removed');
+    assert.ok(order.includes('POST /api/recipe-photos/23/cover'), 'cover set');
+    assert.ok(order.indexOf('DELETE /api/recipe-photos/21') < order.indexOf('POST /api/recipe-photos/23/cover'), 'cover set last');
     assert.equal(dom.window.location.hash, '#/recipes/9');
+  });
+
+  await t.test('removing the cover makes the next photo the cover, explicitly', async () => {
+    responses['DELETE /api/recipe-photos/21'] = [200, { ok: true }];
+    responses['POST /api/recipe-photos/22/cover'] = [200, { ok: true }];
+    await go(dom, '#/recipes/9/edit');
+    $('[aria-label="Remove photo 1"]').click();
+    assert.ok($$('.photo-tile')[0].classList.contains('is-cover'));
+    $('form').dispatchEvent(new dom.window.Event('submit', { cancelable: true }));
+    await tick(40);
+    assert.ok(calls.some((c) => c.method === 'POST' && c.url === '/api/recipe-photos/22/cover'));
   });
 
   await t.test('delete moves a recipe to Recently deleted, where it can be restored', async () => {

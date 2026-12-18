@@ -2,6 +2,7 @@
 // signature), not by what the browser claims, so only real images are stored.
 
 export const MAX_PHOTO_BYTES = 1024 * 1024; // resized photos are ~200–300 KB
+export const MAX_PHOTOS = 10; // per recipe
 
 /** Returns 'image/jpeg' | 'image/webp' | 'image/png' or null. */
 export function detectImageType(bytes) {
@@ -22,7 +23,7 @@ export function validatePhoto(bytes) {
   return { contentType };
 }
 
-/** ETag for a photo version, from its upload time. */
-export function photoEtag(uploadedAt) {
-  return `"p${new Date(uploadedAt).getTime()}"`;
+/** ETag for a photo version: which photo, and when it was uploaded. */
+export function photoEtag(uploadedAt, photoId) {
+  return `"p${photoId ?? 0}-${new Date(uploadedAt).getTime()}"`;
 }

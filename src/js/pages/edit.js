@@ -3,7 +3,7 @@ import { api } from '../api.js';
 import { el, render } from '../dom.js';
 import { readCache, writeCache, removeCache, keys, getPref, setPref } from '../cache.js';
 import { parseQuantity, formatQuantity } from '../quantity.js';
-import { resizePhoto, photoUrl } from '../photo.js';
+import { resizePhoto, photoItemUrl, planPhotoChanges, MAX_PHOTOS } from '../photo.js';
 import { toast } from '../toast.js';
 
 export const UNITS = ['g', 'kg', 'ml', 'dl', 'l', 'tsp', 'tbsp', 'cup', 'pcs', 'pinch', 'can', 'clove', 'slice'];
@@ -43,7 +43,7 @@ function toState(r) {
       category: '', tags: '', addedBy: getPref('addedBy') || '',
       ingredients: [emptyIngredient(), emptyIngredient(), emptyIngredient()],
       steps: [''],
-      photo: { action: 'keep', current: null, blob: null, preview: null }
+      photos: { items: [], removed: [], coverKey: null, coverTouched: false }
     };
   }
   return {
@@ -61,62 +61,128 @@ function toState(r) {
       }))
       : [emptyIngredient()],
     steps: r.steps.length ? [...r.steps] : [''],
-    // action: 'keep' (no change), 'replace' (upload blob) or 'remove'
-    photo: {
-      action: 'keep',
-      current: r.HasPhoto ? photoUrl(r.RecipeId, r.PhotoUpdatedAt) : null,
-      blob: null,
-      preview: null
-    }
+    photos: photosStateFrom(r)
   };
 }
 
+let newPhotoCounter = 0;
+
+/** Photo state for the form from a recipe (cover first, as the API returns them). */
+function photosStateFrom(r) {
+  const list = r.photos || [];
+  const items = list.map((p) => ({ key: `p${p.PhotoId}`, photoId: p.PhotoId, url: photoItemUrl(p.PhotoId) }));
+  const cover = list.find((p) => p.IsCover);
+  return { items, removed: [], coverKey: cover ? `p${cover.PhotoId}` : items[0]?.key ?? null, coverTouched: false };
+}
+
 function photoField(state, onDirty) {
+  const ps = state.photos;
   const box = el('div', { class: 'photo-field' });
   const status = el('p', { class: 'muted small', 'aria-live': 'polite' });
-  const fileInput = el('input', { id: 'f-photo', type: 'file', accept: 'image/*', class: 'visually-hidden' });
+  const fileInput = el('input', { id: 'f-photo', type: 'file', accept: 'image/*', multiple: true, class: 'visually-hidden' });
 
   fileInput.addEventListener('change', async () => {
-    const file = fileInput.files?.[0];
-    fileInput.value = ''; // allow choosing the same file again
-    if (!file) return;
-    status.textContent = 'Preparing photo…';
-    try {
-      const blob = await resizePhoto(file);
-      if (state.photo.preview) URL.revokeObjectURL(state.photo.preview);
-      state.photo = { ...state.photo, action: 'replace', blob, preview: URL.createObjectURL(blob) };
-      status.textContent = `Ready (${Math.round(blob.size / 1024)} KB). It's uploaded when you save.`;
-      onDirty();
-      draw();
-    } catch (err) {
-      status.textContent = err.message;
+    const files = [...(fileInput.files || [])];
+    fileInput.value = ''; // allow choosing the same files again
+    if (!files.length) return;
+    const room = MAX_PHOTOS - ps.items.length;
+    const chosen = files.slice(0, room);
+    let failed = 0;
+    for (const [n, file] of chosen.entries()) {
+      status.textContent = chosen.length > 1 ? `Preparing photo ${n + 1} of ${chosen.length}…` : 'Preparing photo…';
+      try {
+        const blob = await resizePhoto(file);
+        const item = { key: `n${++newPhotoCounter}`, blob, preview: URL.createObjectURL(blob) };
+        ps.items.push(item);
+        if (!ps.coverKey) ps.coverKey = item.key; // first photo becomes the cover
+        draw();
+      } catch {
+        failed += 1;
+      }
     }
+    const parts = [];
+    if (chosen.length - failed) parts.push(`${chosen.length - failed} added. They're uploaded when you save.`);
+    if (failed) parts.push(`${failed} couldn't be read.`);
+    if (files.length > chosen.length) parts.push(`Only ${MAX_PHOTOS} photos per recipe.`);
+    status.textContent = parts.join(' ');
+    onDirty();
   });
 
+  function remove(item) {
+    if (item.preview) URL.revokeObjectURL(item.preview);
+    ps.items = ps.items.filter((i) => i !== item);
+    if (item.photoId) ps.removed.push(item.photoId);
+    if (ps.coverKey === item.key) {
+      // The next photo becomes the cover, set explicitly so the server agrees with what you see.
+      ps.coverKey = ps.items[0]?.key ?? null;
+      ps.coverTouched = Boolean(ps.coverKey);
+    }
+    onDirty();
+    draw();
+  }
+
+  function makeCover(item) {
+    ps.coverKey = item.key;
+    ps.coverTouched = true;
+    onDirty();
+    draw();
+  }
+
   function draw() {
-    const { action, current, preview } = state.photo;
-    const shown = action === 'replace' ? preview : action === 'remove' ? null : current;
+    const full = ps.items.length >= MAX_PHOTOS;
     render(box,
-      shown
-        ? el('img', { class: 'photo-preview', src: shown, alt: 'Dish photo preview' })
+      ps.items.length
+        ? el('ul', { class: 'photo-grid' }, ps.items.map((item, i) => {
+          const isCover = item.key === ps.coverKey;
+          return el('li', { class: `photo-tile${isCover ? ' is-cover' : ''}` },
+            el('img', { src: item.preview || item.url, alt: `Photo ${i + 1}${isCover ? ' (cover)' : ''}` }),
+            isCover && el('span', { class: 'cover-badge' }, 'Cover'),
+            el('div', { class: 'tile-buttons' },
+              el('button', { type: 'button', class: 'btn btn-small btn-star', 'aria-label': `Make photo ${i + 1} the cover`,
+                'aria-pressed': String(isCover), onclick: () => makeCover(item) }, '★'),
+              el('button', { type: 'button', class: 'btn btn-small', 'aria-label': `Remove photo ${i + 1}`,
+                onclick: () => remove(item) }, '✕')
+            )
+          );
+        }))
         : el('div', { class: 'photo-placeholder', 'aria-hidden': 'true' }, '📷'),
       el('div', { class: 'photo-buttons' },
-        el('label', { for: 'f-photo', class: 'btn btn-quiet', role: 'button', tabindex: '0',
+        !full && el('label', { for: 'f-photo', class: 'btn btn-quiet', role: 'button', tabindex: '0',
           onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fileInput.click(); } } },
-          shown ? 'Change photo' : 'Take or choose photo'),
-        shown && el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => {
-          state.photo = { ...state.photo, action: current ? 'remove' : 'keep', blob: null };
-          status.textContent = current ? 'The photo is removed when you save.' : '';
-          onDirty();
-          draw();
-        } }, 'Remove photo')
+          ps.items.length ? 'Add more photos' : 'Take or choose photos'),
+        el('span', { class: 'muted small' }, `${ps.items.length} / ${MAX_PHOTOS}`)
       ),
+      ps.items.length > 1 && el('p', { class: 'muted small' }, 'Tap ★ to choose the cover photo shown in the recipe list.'),
       status,
       fileInput
     );
   }
   draw();
   return box;
+}
+
+/** Sends photo changes after the recipe itself has been saved. Returns a list of problems (empty = all good). */
+async function savePhotos(recipeId, ps, message) {
+  const plan = planPhotoChanges(ps);
+  const problems = [];
+  for (const photoId of plan.deletes) {
+    try { await api(`recipe-photos/${photoId}`, { method: 'DELETE' }); } catch (err) { problems.push(err); }
+  }
+  const newIds = new Map();
+  for (const [n, item] of plan.uploads.entries()) {
+    message.textContent = plan.uploads.length > 1 ? `Uploading photo ${n + 1} of ${plan.uploads.length}…` : 'Uploading photo…';
+    try {
+      const { photo } = await api(`recipes/${recipeId}/photos`, { method: 'POST', body: item.blob });
+      newIds.set(item.key, photo.PhotoId);
+    } catch (err) { problems.push(err); }
+  }
+  if (plan.cover) {
+    const coverId = plan.cover.photoId ?? newIds.get(plan.cover.key);
+    if (coverId) {
+      try { await api(`recipe-photos/${coverId}/cover`, { method: 'POST' }); } catch (err) { problems.push(err); }
+    }
+  }
+  return problems;
 }
 
 function move(list, index, delta) {
@@ -231,17 +297,11 @@ function buildForm(container, { id, state, onDirty }) {
         ? await api('recipes', { method: 'POST', body })
         : await api(`recipes/${id}`, { method: 'PUT', body });
       if (state.addedBy.trim()) setPref('addedBy', state.addedBy.trim());
-      // The recipe is saved; now the photo. A photo failure doesn't lose the recipe.
-      try {
-        if (state.photo.action === 'replace' && state.photo.blob) {
-          message.textContent = 'Uploading photo…';
-          await api(`recipes/${result.recipeId}/photo`, { method: 'PUT', body: state.photo.blob });
-        } else if (state.photo.action === 'remove') {
-          await api(`recipes/${result.recipeId}/photo`, { method: 'DELETE' });
-        }
-      } catch (photoErr) {
-        if (photoErr.status === 401) return;
-        toast(`Recipe saved, but the photo failed: ${photoErr.message}`);
+      // The recipe is saved; now the photos. A photo failure doesn't lose the recipe.
+      const problems = await savePhotos(result.recipeId, state.photos, message);
+      if (problems.some((p) => p.status === 401)) return;
+      if (problems.length) {
+        toast(`Recipe saved, but ${problems.length} photo change${problems.length > 1 ? 's' : ''} failed: ${problems[0].message}`);
       }
       removeCache(keys.list);
       removeCache(keys.recipe(result.recipeId));
@@ -268,7 +328,7 @@ function buildForm(container, { id, state, onDirty }) {
       field('f-addedBy', 'Added by', textInput('addedBy', { autocomplete: 'name' }))
     ),
     field('f-tags', 'Tags (comma separated)', textInput('tags')),
-    el('h3', {}, 'Photo'),
+    el('h3', {}, 'Photos'),
     photoField(state, onDirty),
     el('h3', {}, 'Ingredients'),
     el('p', { class: 'muted small' }, 'Leave the amount empty for things like "salt to taste". Untick "Scales" for amounts that shouldn\'t change with servings.'),

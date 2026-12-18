@@ -33,7 +33,7 @@ app.http('recipesList', {
                 CAST(CASE WHEN p.RecipeId IS NULL THEN 0 ELSE 1 END AS BIT) AS HasPhoto,
                 p.UploadedAt AS PhotoUpdatedAt, r.UpdatedAt
          FROM dbo.Recipes r
-         LEFT JOIN dbo.RecipePhotos p ON p.RecipeId = r.RecipeId
+         LEFT JOIN dbo.RecipePhotos p ON p.RecipeId = r.RecipeId AND p.IsCover = 1
          WHERE r.IsHidden = 0
            AND (@category = N'' OR r.Category = @category)
            AND (@q = N''
@@ -66,17 +66,20 @@ app.http('recipesGet', {
                 CAST(CASE WHEN p.RecipeId IS NULL THEN 0 ELSE 1 END AS BIT) AS HasPhoto,
                 p.UploadedAt AS PhotoUpdatedAt
          FROM dbo.Recipes r
-         LEFT JOIN dbo.RecipePhotos p ON p.RecipeId = r.RecipeId
+         LEFT JOIN dbo.RecipePhotos p ON p.RecipeId = r.RecipeId AND p.IsCover = 1
          WHERE r.RecipeId = @id;
 
          SELECT Quantity, Unit, Name, Note, Scales
          FROM dbo.RecipeIngredients WHERE RecipeId = @id ORDER BY SortOrder;
 
          SELECT Instruction
-         FROM dbo.RecipeSteps WHERE RecipeId = @id ORDER BY StepNumber;`,
+         FROM dbo.RecipeSteps WHERE RecipeId = @id ORDER BY StepNumber;
+
+         SELECT PhotoId, IsCover, UploadedAt
+         FROM dbo.RecipePhotos WHERE RecipeId = @id ORDER BY IsCover DESC, SortOrder, PhotoId;`,
         (r) => r.input('id', sql.Int, id)
       );
-      const [recipes, ingredients, steps] = result.recordsets;
+      const [recipes, ingredients, steps, photos] = result.recordsets;
       if (!recipes.length) return notFound();
       return {
         status: 200,
@@ -84,7 +87,8 @@ app.http('recipesGet', {
           recipe: {
             ...recipes[0],
             ingredients: ingredients.map((i) => ({ ...i, Quantity: i.Quantity === null ? null : Number(i.Quantity) })),
-            steps: steps.map((s) => s.Instruction)
+            steps: steps.map((s) => s.Instruction),
+            photos // cover first; image bytes are fetched separately per PhotoId
           }
         }
       };

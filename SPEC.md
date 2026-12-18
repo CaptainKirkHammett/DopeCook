@@ -224,9 +224,11 @@ Schema lives in `db/migrations/NNN_description.sql`, applied by hand in the Azur
 | POST | `/recipes/{id}/unhide` | Restore |
 | GET | `/ingredients` | Ingredient names used before (+ usual unit), for autofill in the form |
 | GET | `/deleted-recipes` | Recently deleted (hidden) recipes, for the restore page |
-| PUT | `/recipes/{id}/photo` | Upload or replace photo |
-| DELETE | `/recipes/{id}/photo` | Remove photo |
-| GET | `/photos/{recipeId}` | Photo bytes |
+| POST | `/recipes/{id}/photos` | Add a photo (max 10; first one becomes the cover) |
+| GET | `/recipe-photos/{photoId}` | One photo's bytes |
+| DELETE | `/recipe-photos/{photoId}` | Remove a photo (next one becomes cover if needed) |
+| POST | `/recipe-photos/{photoId}/cover` | Make this photo the cover |
+| GET | `/photos/{recipeId}` | The recipe's cover photo |
 | POST | `/suggest` | AI suggestions |
 
 All writes use parameterized queries (never string-built SQL).

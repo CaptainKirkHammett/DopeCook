@@ -7,7 +7,8 @@ import { formatQuantity, parseQuantity } from '../quantity.js';
 import { scaledAmountText } from '../scaling.js';
 import { keepScreenOn, releaseScreen, wakeLockSupported } from '../wakelock.js';
 import { toast } from '../toast.js';
-import { photoUrl } from '../photo.js';
+import { photoUrl, photoItemUrl } from '../photo.js';
+import { openLightbox } from '../lightbox.js';
 import { minutesLabel } from './recipes.js';
 
 const MAX_SERVINGS = 200;
@@ -106,6 +107,30 @@ function servingsControl(r, state, onChange) {
   return { box, syncReset };
 }
 
+/** Photo URLs for a recipe, cover first. Older saved copies only know about the cover. */
+function recipePhotoUrls(r) {
+  if (Array.isArray(r.photos) && r.photos.length) return r.photos.map((p) => photoItemUrl(p.PhotoId));
+  return r.HasPhoto ? [photoUrl(r.RecipeId, r.PhotoUpdatedAt)] : [];
+}
+
+function photoGallery(r) {
+  const urls = recipePhotoUrls(r);
+  if (!urls.length) return null;
+  const open = (i) => openLightbox(urls, i, r.Title);
+  if (urls.length === 1) {
+    return el('button', { type: 'button', class: 'photo-button', 'aria-label': `Open photo of ${r.Title}`, onclick: () => open(0) },
+      el('img', { class: 'recipe-photo', src: urls[0], alt: r.Title, loading: 'lazy', decoding: 'async' }));
+  }
+  return el('div', { class: 'gallery-wrap' },
+    el('ul', { class: 'gallery', 'aria-label': `Photos of ${r.Title}` }, urls.map((url, i) =>
+      el('li', {},
+        el('button', { type: 'button', class: 'photo-button', 'aria-label': `Open photo ${i + 1} of ${urls.length}`, onclick: () => open(i) },
+          el('img', { class: 'gallery-photo', src: url, alt: `${r.Title}, photo ${i + 1}`, loading: 'lazy', decoding: 'async' }))
+      ))),
+    el('p', { class: 'muted small gallery-hint' }, `${urls.length} photos · swipe to see more, tap to enlarge`)
+  );
+}
+
 function view(r, state, { updating = false } = {}) {
   const meta = [
     minutesLabel(r),
@@ -148,9 +173,7 @@ function view(r, state, { updating = false } = {}) {
       wakeLockSupported() ? ' The screen stays on.' : ''),
     el('h3', {}, 'Ingredients'),
     ingredientsList,
-    r.HasPhoto && el('img', {
-      class: 'recipe-photo', src: photoUrl(r.RecipeId, r.PhotoUpdatedAt), alt: r.Title, loading: 'lazy', decoding: 'async'
-    }),
+    photoGallery(r),
     stepsList && el('h3', {}, 'Steps'),
     stepsList,
     r.Tags && el('p', { class: 'muted small' }, `Tags: ${r.Tags}`),
@@ -196,6 +219,7 @@ export async function recipePage({ container, isActive, id }) {
       && cached.ingredients.length === recipe.ingredients.length
       && cached.steps.length === recipe.steps.length
       && Number(cached.BaseServings) === Number(recipe.BaseServings);
+    // (photos can differ freely; the view is always re-rendered with the fresh copy)
     if (!state || !sameShape) state = newState(recipe);
     render(container, view(recipe, state));
   } catch (err) {
