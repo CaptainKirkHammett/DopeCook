@@ -9,6 +9,28 @@ import { toast } from '../toast.js';
 export const UNITS = ['g', 'kg', 'ml', 'dl', 'l', 'tsp', 'tbsp', 'cup', 'pcs', 'pinch', 'can', 'clove', 'slice'];
 export const CATEGORIES = ['Main', 'Soup', 'Salad', 'Side', 'Baking', 'Dessert', 'Breakfast', 'Snack', 'Drink'];
 
+// Ingredient names used before (from /api/ingredients), for autofill.
+let knownIngredients = [];
+const knownUnit = (name) =>
+  knownIngredients.find((k) => k.Name.toLowerCase() === String(name).trim().toLowerCase())?.Unit || '';
+
+function ingredientOptions() {
+  return knownIngredients.map((k) => el('option', { value: k.Name }));
+}
+
+/** Loads suggestions: the copy on this phone right away, then a quiet refresh. */
+function loadKnownIngredients() {
+  knownIngredients = readCache(keys.ingredients) || [];
+  api('ingredients', { quiet: true })
+    .then(({ ingredients }) => {
+      knownIngredients = ingredients;
+      writeCache(keys.ingredients, ingredients);
+      const list = document.getElementById('ingredient-names');
+      if (list) render(list, ...ingredientOptions());
+    })
+    .catch(() => { /* suggestions are optional */ });
+}
+
 function emptyIngredient() {
   return { quantity: '', unit: '', name: '', note: '', scales: true };
 }
@@ -135,8 +157,21 @@ function buildForm(container, { id, state, onDirty }) {
         'aria-label': `Amount, ingredient ${i + 1}`, class: 'qty' }), (v) => { ing.quantity = v; }),
       bind(el('input', { type: 'text', list: 'units', value: ing.unit, placeholder: 'Unit',
         'aria-label': `Unit, ingredient ${i + 1}`, class: 'unit' }), (v) => { ing.unit = v; }),
-      bind(el('input', { type: 'text', value: ing.name, placeholder: 'Ingredient',
-        'aria-label': `Ingredient ${i + 1}`, class: 'name' }), (v) => { ing.name = v; }),
+      (() => {
+        const nameInput = bind(el('input', { type: 'text', value: ing.name, placeholder: 'Ingredient',
+          list: 'ingredient-names', autocomplete: 'off', 'aria-label': `Ingredient ${i + 1}`, class: 'name' }),
+          (v) => { ing.name = v; });
+        // Picking a known ingredient fills in its usual unit, if the unit is still empty.
+        nameInput.addEventListener('change', () => {
+          const unit = knownUnit(nameInput.value);
+          if (unit && !ing.unit) {
+            ing.unit = unit;
+            const unitInput = nameInput.parentElement.querySelector('.unit');
+            if (unitInput) unitInput.value = unit;
+          }
+        });
+        return nameInput;
+      })(),
       bind(el('input', { type: 'text', value: ing.note, placeholder: 'Note (optional)',
         'aria-label': `Note, ingredient ${i + 1}`, class: 'note' }), (v) => { ing.note = v; }),
       el('label', { class: 'check' },
@@ -249,6 +284,7 @@ function buildForm(container, { id, state, onDirty }) {
     message,
     saveButton,
     el('datalist', { id: 'units' }, UNITS.map((u) => el('option', { value: u }))),
+    el('datalist', { id: 'ingredient-names' }, ingredientOptions()),
     el('datalist', { id: 'categories' }, CATEGORIES.map((c) => el('option', { value: c })))
   );
 
@@ -258,6 +294,7 @@ function buildForm(container, { id, state, onDirty }) {
 }
 
 export async function editPage({ container, isActive, id }) {
+  loadKnownIngredients();
   if (!id) {
     buildForm(container, { id: null, state: toState(null), onDirty: () => {} });
     document.getElementById('f-title')?.focus();

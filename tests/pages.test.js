@@ -176,6 +176,32 @@ test('frontend pages render and talk to the API correctly', async (t) => {
     assert.equal(dom.window.location.hash, '#/recipes/8');
   });
 
+  await t.test('ingredient autofill: suggestions from earlier recipes and their usual unit', async () => {
+    responses['GET /api/ingredients'] = [200, { ingredients: [
+      { Name: 'salmon', Unit: 'g', Uses: 3 }, { Name: 'cream', Unit: 'dl', Uses: 2 }, { Name: 'dill', Unit: null, Uses: 1 }
+    ] }];
+    await go(dom, '#/recipes/new');
+    await tick();
+    const options = $$('#ingredient-names option').map((o) => o.value);
+    assert.deepEqual(options, ['salmon', 'cream', 'dill']);
+    const row = $$('.ingredient-row')[0];
+    const name = row.querySelector('.name');
+    assert.equal(name.getAttribute('list'), 'ingredient-names');
+    name.value = 'Cream';
+    name.dispatchEvent(new dom.window.Event('input'));
+    name.dispatchEvent(new dom.window.Event('change'));
+    assert.equal(row.querySelector('.unit').value, 'dl', 'usual unit filled in (case-insensitive)');
+
+    const row2 = $$('.ingredient-row')[1];
+    row2.querySelector('.unit').value = 'tbsp';
+    row2.querySelector('.unit').dispatchEvent(new dom.window.Event('input'));
+    row2.querySelector('.name').value = 'salmon';
+    row2.querySelector('.name').dispatchEvent(new dom.window.Event('input'));
+    row2.querySelector('.name').dispatchEvent(new dom.window.Event('change'));
+    assert.equal(row2.querySelector('.unit').value, 'tbsp', 'a unit you typed is never overwritten');
+    assert.ok(dom.window.localStorage.getItem('dc:recipes:ingredients'), 'kept on the phone for next time');
+  });
+
   await t.test('a bad amount is caught before sending', async () => {
     await go(dom, '#/recipes/new');
     const before = calls.length;

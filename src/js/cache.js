@@ -36,6 +36,7 @@ export function clearRecipeCache() {
 
 export const keys = {
   list: 'recipes:list',
+  ingredients: 'recipes:ingredients', // starts with "recipe" so logout clears it too
   recipe: (id) => `recipe:${id}`
 };
 

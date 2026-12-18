@@ -143,7 +143,7 @@ Schema lives in `db/migrations/NNN_description.sql`, applied by hand in the Azur
 ### 6.3 Add / edit recipe
 - Fields: title, description, base servings, prep/cook minutes, category, tags, added by.
 - "Added by" is prefilled from the device's last-used name (localStorage).
-- Ingredient rows: quantity, unit (dropdown + free text), name, note, "scales" checkbox (auto-unchecked when quantity is empty). Add, remove, reorder rows.
+- Ingredient rows: quantity, unit (dropdown + free text), name (autofill from ingredients used in earlier recipes; picking one fills its usual unit if the unit is empty), note, "scales" checkbox (auto-unchecked when quantity is empty). Add, remove, reorder rows.
 - Step rows: add, remove, reorder.
 - Photo: take or choose (`<input type="file" accept="image/*">`), preview, replace, remove.
 - Validation: title required, at least one ingredient, base servings > 0.
@@ -222,6 +222,7 @@ Schema lives in `db/migrations/NNN_description.sql`, applied by hand in the Azur
 | PUT | `/recipes/{id}` | Update (replaces ingredients and steps in one transaction) |
 | POST | `/recipes/{id}/hide` | Soft delete |
 | POST | `/recipes/{id}/unhide` | Restore |
+| GET | `/ingredients` | Ingredient names used before (+ usual unit), for autofill in the form |
 | GET | `/deleted-recipes` | Recently deleted (hidden) recipes, for the restore page |
 | PUT | `/recipes/{id}/photo` | Upload or replace photo |
 | DELETE | `/recipes/{id}/photo` | Remove photo |
