@@ -190,6 +190,40 @@ test('frontend pages render and talk to the API correctly', async (t) => {
     assert.match($('form .status.error').textContent, /lots/);
   });
 
+  await t.test('photos: shown on recipe page and list, removable in the form', async () => {
+    const withPhoto = { ...sampleRecipe, RecipeId: 9, Title: 'Photo stew', HasPhoto: true, PhotoUpdatedAt: '2026-12-18T20:00:00Z' };
+    responses['GET /api/recipes/9'] = [200, { recipe: withPhoto }];
+    responses['PUT /api/recipes/9'] = [200, { recipeId: 9 }];
+    responses['DELETE /api/recipes/9/photo'] = [200, { ok: true }];
+    responses['GET /api/recipes'] = [200, { recipes: [
+      { RecipeId: 9, Title: 'Photo stew', HasPhoto: true, PhotoUpdatedAt: '2026-12-18T20:00:00Z' },
+      { RecipeId: 7, Title: 'Salmon soup', HasPhoto: false }
+    ] }];
+
+    await go(dom, '#/');
+    const cardImgs = $$('.recipe-card img.card-photo');
+    assert.equal(cardImgs.length, 1);
+    assert.match(cardImgs[0].getAttribute('src'), /^\/api\/photos\/9\?v=\d+$/);
+    assert.equal(cardImgs[0].getAttribute('loading'), 'lazy');
+    assert.equal($$('.card-photo-empty').length, 1);
+
+    await go(dom, '#/recipes/9');
+    const img = $('.recipe-photo');
+    assert.ok(img);
+    assert.equal(img.getAttribute('alt'), 'Photo stew', 'alt text is the recipe title');
+
+    await go(dom, '#/recipes/9/edit');
+    assert.ok($('.photo-preview'), 'current photo previewed');
+    const removeBtn = $$('.photo-buttons button').find((b) => b.textContent === 'Remove photo');
+    removeBtn.click();
+    assert.ok($('.photo-placeholder'));
+    $('form').dispatchEvent(new dom.window.Event('submit', { cancelable: true }));
+    await tick(40);
+    assert.ok(calls.some((c) => c.method === 'PUT' && c.url === '/api/recipes/9'), 'recipe saved');
+    assert.ok(calls.some((c) => c.method === 'DELETE' && c.url === '/api/recipes/9/photo'), 'photo removed');
+    assert.equal(dom.window.location.hash, '#/recipes/9');
+  });
+
   await t.test('401 sends you to login and clears the saved recipes', async () => {
     responses['GET /api/recipes'] = [401, { error: 'Not logged in' }];
     dom.window.localStorage.removeItem('dc:recipes:list');
@@ -199,4 +233,17 @@ test('frontend pages render and talk to the API correctly', async (t) => {
     assert.equal(dom.window.localStorage.getItem('dc:recipe:7'), null);
     assert.ok($('#password'));
   });
+});
+
+test('api() sends a Blob as raw bytes with its type', async () => {
+  const sent = [];
+  globalThis.fetch = async (url, opts) => { sent.push(opts); return { ok: true, status: 200, json: async () => ({ ok: true }) }; };
+  const { api } = await import('../src/js/api.js');
+  const blob = new Blob([new Uint8Array([0xff, 0xd8, 0xff])], { type: 'image/webp' });
+  await api('recipes/1/photo', { method: 'PUT', body: blob, quiet: true });
+  assert.equal(sent[0].headers['Content-Type'], 'image/webp');
+  assert.equal(sent[0].body, blob);
+  await api('recipes', { method: 'POST', body: { a: 1 }, quiet: true });
+  assert.equal(sent[1].headers['Content-Type'], 'application/json');
+  assert.equal(sent[1].body, '{"a":1}');
 });

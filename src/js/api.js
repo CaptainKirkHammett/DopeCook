@@ -42,11 +42,16 @@ export class ApiError extends Error {
 export async function api(path, { method = 'GET', body, redirectOn401 = true, quiet = false } = {}) {
   startRequest(quiet);
   try {
+    // A Blob (e.g. a photo) is sent as raw bytes; anything else as JSON.
+    const isBlob = typeof Blob !== 'undefined' && body instanceof Blob;
+    const headers = { Accept: 'application/json' };
+    if (isBlob) headers['Content-Type'] = body.type || 'application/octet-stream';
+    else if (body !== undefined) headers['Content-Type'] = 'application/json';
     const res = await fetch(`/api/${path}`, {
       method,
       credentials: 'same-origin',
-      headers: body === undefined ? { Accept: 'application/json' } : { 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: body === undefined ? undefined : JSON.stringify(body)
+      headers,
+      body: body === undefined ? undefined : (isBlob ? body : JSON.stringify(body))
     });
     let data = null;
     try { data = await res.json(); } catch { /* no JSON body */ }

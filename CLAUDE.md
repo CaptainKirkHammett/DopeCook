@@ -29,6 +29,7 @@ Read `SPEC.md` for the full product spec. This file covers how to work in the re
     toast.js             bottom message bar with optional Undo
     scaling.js           pure scaling/rounding logic (unit-tested)
     wakelock.js          keeps the screen on in cooking mode (released on every route change)
+    photo.js             resize photos on the phone (1280 px, EXIF rotation, WebP/JPEG ≤ ~300 KB) + photoUrl()
     pages/               one module per page
   staticwebapp.config.json  routes, fallback, security headers, API runtime (must live in /src)
 /api                     Azure Functions (api_location)
@@ -36,6 +37,7 @@ Read `SPEC.md` for the full product spec. This file covers how to work in the re
   src/functions/         one file per endpoint group
   src/lib/db.js          connection pool + retry for cold starts
   src/lib/auth.js        cookie sign/verify, requireAuth wrapper
+  src/lib/photo.js       photo validation by file signature (JPEG/WebP/PNG), 1 MB cap, ETag
   src/lib/ai.js          provider-agnostic chat call + JSON validation
 /db/migrations           NNN_description.sql, applied manually in Azure portal Query editor
 /tests                   node:test unit tests + pages.test.js (renders the real frontend in jsdom with a fake API)
@@ -66,4 +68,4 @@ SPEC.md  SETUP.md  CLAUDE.md
 - Work on `main` for small changes. For bigger features use a branch + PR: Static Web Apps creates a preview URL for each PR (note: previews use the same database).
 
 ## Current milestone
-Milestones 1–4 done (skeleton, DB, login, recipes view/add/edit/hide) plus instant loading from the phone cache, and milestone 5 (servings scaler, cooking mode with tick-off + screen-on). Visual style now matches dope.town (keep recipe text calm/readable; respect prefers-reduced-motion). Next: milestone 6 (dish photos). Number-like inputs use type="text" + inputmode="decimal" + parseQuantity(), because type="number" rejects "1,5" on some phones. `001_init.sql` has been applied in Azure. DB access goes through `query()` in `api/src/lib/db.js`; DOM is built with `el()` from `src/js/dom.js` (no innerHTML); `el()` skips false/null children but native `append()` does not, so filter before using it. Update this line as milestones complete.
+Milestones 1–4 done (skeleton, DB, login, recipes view/add/edit/hide) plus instant loading from the phone cache, and milestone 5 (servings scaler, cooking mode with tick-off + screen-on). Visual style now matches dope.town (keep recipe text calm/readable; respect prefers-reduced-motion). Milestone 6 done (dish photos stored in SQL, served via /api/photos/{id}?v=<timestamp> with a week of private caching). Next: milestone 7 (what can we cook: ingredient matching first, then AI). Number-like inputs use type="text" + inputmode="decimal" + parseQuantity(), because type="number" rejects "1,5" on some phones. `001_init.sql` has been applied in Azure. DB access goes through `query()` in `api/src/lib/db.js`; DOM is built with `el()` from `src/js/dom.js` (no innerHTML); `el()` skips false/null children but native `append()` does not, so filter before using it. Update this line as milestones complete.

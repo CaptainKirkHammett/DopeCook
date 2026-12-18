@@ -3,6 +3,8 @@ import { api } from '../api.js';
 import { el, render } from '../dom.js';
 import { readCache, writeCache, removeCache, keys, getPref, setPref } from '../cache.js';
 import { parseQuantity, formatQuantity } from '../quantity.js';
+import { resizePhoto, photoUrl } from '../photo.js';
+import { toast } from '../toast.js';
 
 export const UNITS = ['g', 'kg', 'ml', 'dl', 'l', 'tsp', 'tbsp', 'cup', 'pcs', 'pinch', 'can', 'clove', 'slice'];
 export const CATEGORIES = ['Main', 'Soup', 'Salad', 'Side', 'Baking', 'Dessert', 'Breakfast', 'Snack', 'Drink'];
@@ -18,7 +20,8 @@ function toState(r) {
       title: '', description: '', baseServings: '4', prepMinutes: '', cookMinutes: '',
       category: '', tags: '', addedBy: getPref('addedBy') || '',
       ingredients: [emptyIngredient(), emptyIngredient(), emptyIngredient()],
-      steps: ['']
+      steps: [''],
+      photo: { action: 'keep', current: null, blob: null, preview: null }
     };
   }
   return {
@@ -35,8 +38,63 @@ function toState(r) {
         quantity: formatQuantity(i.Quantity), unit: i.Unit || '', name: i.Name, note: i.Note || '', scales: i.Scales
       }))
       : [emptyIngredient()],
-    steps: r.steps.length ? [...r.steps] : ['']
+    steps: r.steps.length ? [...r.steps] : [''],
+    // action: 'keep' (no change), 'replace' (upload blob) or 'remove'
+    photo: {
+      action: 'keep',
+      current: r.HasPhoto ? photoUrl(r.RecipeId, r.PhotoUpdatedAt) : null,
+      blob: null,
+      preview: null
+    }
   };
+}
+
+function photoField(state, onDirty) {
+  const box = el('div', { class: 'photo-field' });
+  const status = el('p', { class: 'muted small', 'aria-live': 'polite' });
+  const fileInput = el('input', { id: 'f-photo', type: 'file', accept: 'image/*', class: 'visually-hidden' });
+
+  fileInput.addEventListener('change', async () => {
+    const file = fileInput.files?.[0];
+    fileInput.value = ''; // allow choosing the same file again
+    if (!file) return;
+    status.textContent = 'Preparing photo…';
+    try {
+      const blob = await resizePhoto(file);
+      if (state.photo.preview) URL.revokeObjectURL(state.photo.preview);
+      state.photo = { ...state.photo, action: 'replace', blob, preview: URL.createObjectURL(blob) };
+      status.textContent = `Ready (${Math.round(blob.size / 1024)} KB). It's uploaded when you save.`;
+      onDirty();
+      draw();
+    } catch (err) {
+      status.textContent = err.message;
+    }
+  });
+
+  function draw() {
+    const { action, current, preview } = state.photo;
+    const shown = action === 'replace' ? preview : action === 'remove' ? null : current;
+    render(box,
+      shown
+        ? el('img', { class: 'photo-preview', src: shown, alt: 'Dish photo preview' })
+        : el('div', { class: 'photo-placeholder', 'aria-hidden': 'true' }, '📷'),
+      el('div', { class: 'photo-buttons' },
+        el('label', { for: 'f-photo', class: 'btn btn-quiet', role: 'button', tabindex: '0',
+          onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fileInput.click(); } } },
+          shown ? 'Change photo' : 'Take or choose photo'),
+        shown && el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => {
+          state.photo = { ...state.photo, action: current ? 'remove' : 'keep', blob: null };
+          status.textContent = current ? 'The photo is removed when you save.' : '';
+          onDirty();
+          draw();
+        } }, 'Remove photo')
+      ),
+      status,
+      fileInput
+    );
+  }
+  draw();
+  return box;
 }
 
 function move(list, index, delta) {
@@ -138,6 +196,18 @@ function buildForm(container, { id, state, onDirty }) {
         ? await api('recipes', { method: 'POST', body })
         : await api(`recipes/${id}`, { method: 'PUT', body });
       if (state.addedBy.trim()) setPref('addedBy', state.addedBy.trim());
+      // The recipe is saved; now the photo. A photo failure doesn't lose the recipe.
+      try {
+        if (state.photo.action === 'replace' && state.photo.blob) {
+          message.textContent = 'Uploading photo…';
+          await api(`recipes/${result.recipeId}/photo`, { method: 'PUT', body: state.photo.blob });
+        } else if (state.photo.action === 'remove') {
+          await api(`recipes/${result.recipeId}/photo`, { method: 'DELETE' });
+        }
+      } catch (photoErr) {
+        if (photoErr.status === 401) return;
+        toast(`Recipe saved, but the photo failed: ${photoErr.message}`);
+      }
       removeCache(keys.list);
       removeCache(keys.recipe(result.recipeId));
       location.hash = `#/recipes/${result.recipeId}`;
@@ -163,6 +233,8 @@ function buildForm(container, { id, state, onDirty }) {
       field('f-addedBy', 'Added by', textInput('addedBy', { autocomplete: 'name' }))
     ),
     field('f-tags', 'Tags (comma separated)', textInput('tags')),
+    el('h3', {}, 'Photo'),
+    photoField(state, onDirty),
     el('h3', {}, 'Ingredients'),
     el('p', { class: 'muted small' }, 'Leave the amount empty for things like "salt to taste". Untick "Scales" for amounts that shouldn\'t change with servings.'),
     ingredientsBox,

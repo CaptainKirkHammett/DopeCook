@@ -2,6 +2,7 @@
 import { api } from '../api.js';
 import { el, render } from '../dom.js';
 import { readCache, writeCache, keys } from '../cache.js';
+import { photoUrl } from '../photo.js';
 
 export function minutesLabel(recipe) {
   const total = (recipe.PrepMinutes || 0) + (recipe.CookMinutes || 0);
@@ -12,8 +13,13 @@ function recipeCard(recipe) {
   const meta = [minutesLabel(recipe), recipe.Category].filter(Boolean).join(' · ');
   return el('li', { class: 'recipe-card' },
     el('a', { href: `#/recipes/${recipe.RecipeId}` },
-      el('h3', {}, recipe.Title),
-      meta && el('p', { class: 'muted' }, meta)
+      recipe.HasPhoto
+        ? el('img', { class: 'card-photo', src: photoUrl(recipe.RecipeId, recipe.PhotoUpdatedAt), alt: '', loading: 'lazy', decoding: 'async' })
+        : el('div', { class: 'card-photo card-photo-empty', 'aria-hidden': 'true' }),
+      el('div', { class: 'card-body' },
+        el('h3', {}, recipe.Title),
+        meta && el('p', { class: 'muted' }, meta)
+      )
     )
   );
 }

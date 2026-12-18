@@ -7,6 +7,7 @@ import { formatQuantity, parseQuantity } from '../quantity.js';
 import { scaledAmountText } from '../scaling.js';
 import { keepScreenOn, releaseScreen, wakeLockSupported } from '../wakelock.js';
 import { toast } from '../toast.js';
+import { photoUrl } from '../photo.js';
 import { minutesLabel } from './recipes.js';
 
 const MAX_SERVINGS = 200;
@@ -138,6 +139,9 @@ function view(r, state, { updating = false } = {}) {
   const parts = [
     el('p', { class: 'back' }, el('a', { href: '#/' }, '← All recipes'),
       updating && el('span', { class: 'muted small' }, ' Updating…')),
+    r.HasPhoto && el('img', {
+      class: 'recipe-photo', src: photoUrl(r.RecipeId, r.PhotoUpdatedAt), alt: r.Title, decoding: 'async'
+    }),
     el('h2', {}, r.Title),
     meta && el('p', { class: 'muted' }, meta),
     r.Description && el('p', {}, r.Description),
