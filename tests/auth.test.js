@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  signToken, verifyToken, safeEqual, parseCookies, hashIp, sessionCookie, requireAuth, COOKIE_NAME
+  signToken, verifyToken, safeEqual, parseCookies, hashIp, sessionCookie, requireAuth, COOKIE_NAME, configProblems
 } from '../api/src/lib/auth.js';
 
 const secret = 'x'.repeat(40);
@@ -87,4 +87,14 @@ test('requireAuth fails closed when secrets are missing', async () => {
   const handler = requireAuth(async () => ({ status: 200 }));
   const res = await handler({ headers: new Map() }, { error() {} });
   assert.equal(res.status, 500);
+  assert.match(res.jsonBody.error, /SESSION_SECRET is missing/);
+  assert.doesNotMatch(res.jsonBody.error, new RegExp(password));
+});
+
+test('configProblems names the problem without revealing values', () => {
+  assert.deepEqual(configProblems({ FAMILY_PASSWORD: 'p', SESSION_SECRET: 'x'.repeat(40) }), []);
+  assert.deepEqual(configProblems({ SESSION_SECRET: 'short' }), [
+    'FAMILY_PASSWORD is missing', 'SESSION_SECRET is shorter than 32 characters'
+  ]);
+  assert.deepEqual(configProblems({ FAMILY_PASSWORD: 'p' }), ['SESSION_SECRET is missing']);
 });

@@ -82,14 +82,24 @@ export function clearedCookie() {
 
 // ---- Environment-backed helpers -------------------------------------------
 
-export function authConfig() {
-  const secret = process.env.SESSION_SECRET;
-  const password = process.env.FAMILY_PASSWORD;
-  if (!secret || secret.length < 32 || !password) {
-    throw new Error('SESSION_SECRET (32+ chars) and FAMILY_PASSWORD must be set');
-  }
-  return { secret, password };
+export class ConfigError extends Error {}
+
+/** Names the missing/invalid settings without ever revealing their values. */
+export function configProblems(env = process.env) {
+  const problems = [];
+  if (!env.FAMILY_PASSWORD) problems.push('FAMILY_PASSWORD is missing');
+  if (!env.SESSION_SECRET) problems.push('SESSION_SECRET is missing');
+  else if (env.SESSION_SECRET.length < 32) problems.push('SESSION_SECRET is shorter than 32 characters');
+  return problems;
 }
+
+export function authConfig() {
+  const problems = configProblems();
+  if (problems.length) throw new ConfigError(problems.join('; '));
+  return { secret: process.env.SESSION_SECRET, password: process.env.FAMILY_PASSWORD };
+}
+
+export const notConfigured = (err) => ({ status: 500, jsonBody: { error: `Server is not configured: ${err.message}` } });
 
 export function isAuthenticated(request) {
   const token = parseCookies(request.headers.get('cookie'))[COOKIE_NAME];
@@ -105,7 +115,7 @@ export function requireAuth(handler) {
       if (!isAuthenticated(request)) return unauthorized();
     } catch (err) {
       context.error(err.message);
-      return { status: 500, jsonBody: { error: 'Server is not configured' } };
+      return err instanceof ConfigError ? notConfigured(err) : { status: 500, jsonBody: { error: 'Something went wrong' } };
     }
     return handler(request, context);
   };

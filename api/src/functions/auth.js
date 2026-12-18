@@ -1,7 +1,8 @@
 // POST /api/login, POST /api/logout, GET /api/session
 import { app } from '@azure/functions';
 import {
-  authConfig, safeEqual, signToken, hashIp, sessionCookie, clearedCookie, requireAuth
+  authConfig, safeEqual, signToken, hashIp, sessionCookie, clearedCookie, requireAuth,
+  ConfigError, notConfigured
 } from '../lib/auth.js';
 import { query, sql } from '../lib/db.js';
 import { serverError } from '../lib/respond.js';
@@ -40,6 +41,7 @@ app.http('login', {
       if (!ok) return { status: 401, jsonBody: { error: 'Wrong password' } };
       return { status: 200, jsonBody: { ok: true }, cookies: [sessionCookie(signToken({ secret, password }))] };
     } catch (err) {
+      if (err instanceof ConfigError) return notConfigured(err);
       return serverError(context, err);
     }
   }
