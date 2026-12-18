@@ -55,6 +55,26 @@ export function getPool() {
 }
 
 /**
+ * Run `fn(newRequest)` inside one transaction; commits on success, rolls back on error.
+ * `newRequest()` returns a request bound to the transaction.
+ */
+export async function transaction(fn) {
+  return withRetry(async () => {
+    const pool = await getPool();
+    const tx = new sql.Transaction(pool);
+    await tx.begin();
+    try {
+      const result = await fn(() => new sql.Request(tx));
+      await tx.commit();
+      return result;
+    } catch (err) {
+      try { await tx.rollback(); } catch { /* already rolled back */ }
+      throw err;
+    }
+  });
+}
+
+/**
  * Run a parameterized query.
  * Usage: query('SELECT ... WHERE Id = @id', (r) => r.input('id', sql.Int, 5))
  */

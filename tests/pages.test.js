@@ -1,0 +1,149 @@
+// Renders the real frontend in a simulated browser (jsdom) with a fake API,
+// so the pages can be checked without a phone.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { JSDOM } from 'jsdom';
+
+const html = readFileSync(new URL('../src/index.html', import.meta.url), 'utf8')
+  .replace(/<script[^>]*><\/script>/, ''); // we import app.js ourselves
+
+const sampleRecipe = {
+  RecipeId: 7, Title: 'Salmon soup', Description: 'Lohikeitto', BaseServings: 4, PrepMinutes: 15, CookMinutes: 25,
+  Category: 'Soup', Tags: 'fish', AddedBy: 'kir', IsHidden: false, HasPhoto: false,
+  ingredients: [
+    { Quantity: 400, Unit: 'g', Name: 'salmon', Note: null, Scales: true },
+    { Quantity: null, Unit: null, Name: 'dill', Note: 'to taste', Scales: false }
+  ],
+  steps: ['Boil potatoes', 'Add salmon']
+};
+
+function setup({ responses }) {
+  const dom = new JSDOM(html, { url: 'https://example.test/', pretendToBeVisual: true });
+  const calls = [];
+  const g = globalThis;
+  g.window = dom.window;
+  g.document = dom.window.document;
+  g.location = dom.window.location;
+  g.localStorage = dom.window.localStorage;
+  g.Node = dom.window.Node;
+  g.confirm = () => true;
+  dom.window.scrollTo = () => {};
+  g.fetch = async (url, opts = {}) => {
+    const method = opts.method || 'GET';
+    calls.push({ url, method, body: opts.body ? JSON.parse(opts.body) : undefined });
+    const key = `${method} ${url}`;
+    const [status, body] = responses[key] || [404, { error: 'not mocked: ' + key }];
+    return { ok: status < 400, status, json: async () => body };
+  };
+  return { dom, calls };
+}
+
+const tick = (ms = 20) => new Promise((r) => setTimeout(r, ms));
+let appLoaded = false;
+async function go(dom, hash) {
+  if (!appLoaded) {
+    dom.window.location.hash = hash;
+    await import('../src/js/app.js');
+    appLoaded = true;
+  } else {
+    dom.window.location.hash = hash;
+    dom.window.dispatchEvent(new dom.window.HashChangeEvent('hashchange'));
+  }
+  await tick();
+}
+
+test('frontend pages render and talk to the API correctly', async (t) => {
+  const responses = {
+    'GET /api/recipes': [200, { recipes: [{ RecipeId: 7, Title: 'Salmon soup', PrepMinutes: 15, CookMinutes: 25, Category: 'Soup' }] }],
+    'GET /api/recipes/7': [200, { recipe: sampleRecipe }],
+    'POST /api/recipes': [201, { recipeId: 8 }],
+    'GET /api/recipes/8': [200, { recipe: { ...sampleRecipe, RecipeId: 8, Title: 'Pancakes' } }]
+  };
+  const { dom, calls } = setup({ responses });
+  const $ = (s) => dom.window.document.querySelector(s);
+  const $$ = (s) => [...dom.window.document.querySelectorAll(s)];
+
+  await t.test('list shows recipes and caches them', async () => {
+    await go(dom, '#/');
+    assert.match($('.recipe-grid').textContent, /Salmon soup/);
+    assert.match($('.recipe-grid').textContent, /40 min · Soup/);
+    assert.ok(dom.window.localStorage.getItem('dc:recipes:list'));
+  });
+
+  await t.test('recipe view shows ingredients and steps', async () => {
+    await go(dom, '#/recipes/7');
+    const text = $('#app').textContent;
+    assert.match(text, /400 g salmon/);
+    assert.match(text, /dill, to taste/);
+    assert.equal($$('.steps li').length, 2);
+  });
+
+  await t.test('second visit renders instantly from the saved copy', async () => {
+    let release;
+    const gate = new Promise((r) => { release = r; });
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = async (...args) => { await gate; return realFetch(...args); };
+    dom.window.location.hash = '#/recipes/7';
+    dom.window.dispatchEvent(new dom.window.HashChangeEvent('hashchange'));
+    await tick(5);
+    assert.match($('#app').textContent, /Salmon soup/, 'shown before the API answers');
+    assert.match($('#app').textContent, /Updating/);
+    assert.equal($('#waking').hidden, true, 'no waking banner for background refresh');
+    release();
+    await tick();
+    globalThis.fetch = realFetch;
+  });
+
+  await t.test('new recipe form submits parsed amounts', async () => {
+    dom.window.localStorage.setItem('dc:pref:addedBy', JSON.stringify('kir'));
+    await go(dom, '#/recipes/new');
+    assert.equal($('#f-addedBy').value, 'kir', 'remembers who is adding');
+
+    const type = (input, value) => {
+      input.value = value;
+      input.dispatchEvent(new dom.window.Event('input'));
+    };
+    type($('#f-title'), 'Pancakes');
+    const rows = $$('.ingredient-row');
+    type(rows[0].querySelector('.qty'), '1,5');
+    type(rows[0].querySelector('.unit'), 'dl');
+    type(rows[0].querySelector('.name'), 'flour');
+    type(rows[1].querySelector('.name'), 'salt');
+    type($('.step-row textarea'), 'Mix everything');
+
+    $('form').dispatchEvent(new dom.window.Event('submit', { cancelable: true }));
+    await tick();
+
+    const post = calls.find((c) => c.method === 'POST' && c.url === '/api/recipes');
+    assert.ok(post, 'POST sent');
+    assert.equal(post.body.title, 'Pancakes');
+    assert.equal(post.body.baseServings, 4);
+    assert.deepEqual(post.body.ingredients.map((i) => [i.quantity, i.unit, i.name]), [[1.5, 'dl', 'flour'], [null, '', 'salt']]);
+    assert.equal(dom.window.location.hash, '#/recipes/8');
+  });
+
+  await t.test('a bad amount is caught before sending', async () => {
+    await go(dom, '#/recipes/new');
+    const before = calls.length;
+    const input = $$('.ingredient-row')[0];
+    for (const [sel, v] of [['.qty', 'lots'], ['.name', 'sugar']]) {
+      input.querySelector(sel).value = v;
+      input.querySelector(sel).dispatchEvent(new dom.window.Event('input'));
+    }
+    $('form').dispatchEvent(new dom.window.Event('submit', { cancelable: true }));
+    await tick();
+    assert.equal(calls.length, before, 'nothing sent');
+    assert.match($('form .status.error').textContent, /lots/);
+  });
+
+  await t.test('401 sends you to login and clears the saved recipes', async () => {
+    responses['GET /api/recipes'] = [401, { error: 'Not logged in' }];
+    dom.window.localStorage.removeItem('dc:recipes:list');
+    await go(dom, '#/');
+    await tick();
+    assert.equal(dom.window.location.hash, '#/login');
+    assert.equal(dom.window.localStorage.getItem('dc:recipe:7'), null);
+    assert.ok($('#password'));
+  });
+});

@@ -21,7 +21,11 @@ Read `SPEC.md` for the full product spec. This file covers how to work in the re
   css/
   js/
     app.js               router + bootstrapping
-    api.js               fetch wrapper (handles 401 → login, slow-request message)
+    api.js               fetch wrapper (handles 401 → login, slow-request message; quiet: true for background refresh)
+    cache.js             recipes saved on the phone (localStorage) for instant display
+    dom.js               el()/render() helpers — never use innerHTML
+    quantity.js          parse typed amounts ("1,5", "1/2", "½")
+    toast.js             bottom message bar with optional Undo
     scaling.js           pure scaling/rounding logic (unit-tested)
     pages/               one module per page
   staticwebapp.config.json  routes, fallback, security headers, API runtime (must live in /src)
@@ -32,7 +36,7 @@ Read `SPEC.md` for the full product spec. This file covers how to work in the re
   src/lib/auth.js        cookie sign/verify, requireAuth wrapper
   src/lib/ai.js          provider-agnostic chat call + JSON validation
 /db/migrations           NNN_description.sql, applied manually in Azure portal Query editor
-/tests                   node:test unit tests (scaling, auth token, matching)
+/tests                   node:test unit tests + pages.test.js (renders the real frontend in jsdom with a fake API)
 SPEC.md  SETUP.md  CLAUDE.md
 ```
 
@@ -60,4 +64,4 @@ SPEC.md  SETUP.md  CLAUDE.md
 - Work on `main` for small changes. For bigger features use a branch + PR: Static Web Apps creates a preview URL for each PR (note: previews use the same database).
 
 ## Current milestone
-Milestones 1–3 done (skeleton, DB connection, shared-password login). Next: milestone 4 (recipes: view, add, edit, hide). `001_init.sql` has been applied in Azure. DB access goes through `query()` in `api/src/lib/db.js`; DOM is built with `el()` from `src/js/dom.js` (no innerHTML). Update this line as milestones complete.
+Milestones 1–4 done (skeleton, DB, login, recipes view/add/edit/hide) plus instant loading from the phone cache (show saved copy, refresh quietly). Next: milestone 5 (scaling module + servings control + cooking mode). `001_init.sql` has been applied in Azure. DB access goes through `query()` in `api/src/lib/db.js`; DOM is built with `el()` from `src/js/dom.js` (no innerHTML). Update this line as milestones complete.

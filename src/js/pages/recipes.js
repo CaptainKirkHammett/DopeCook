@@ -1,7 +1,9 @@
+// Recipe list. Shows the copy saved on this phone instantly, then refreshes quietly.
 import { api } from '../api.js';
 import { el, render } from '../dom.js';
+import { readCache, writeCache, keys } from '../cache.js';
 
-function minutesLabel(recipe) {
+export function minutesLabel(recipe) {
   const total = (recipe.PrepMinutes || 0) + (recipe.CookMinutes || 0);
   return total ? `${total} min` : null;
 }
@@ -16,20 +18,35 @@ function recipeCard(recipe) {
   );
 }
 
-export async function recipesPage(container) {
-  render(container, el('p', { class: 'status' }, 'Loading recipes…'));
+function view(recipes, { updating = false } = {}) {
+  const header = el('div', { class: 'page-actions' },
+    el('a', { class: 'btn btn-primary', href: '#/recipes/new' }, '+ Add recipe'),
+    updating && el('span', { class: 'muted small', 'aria-live': 'polite' }, 'Updating…')
+  );
+  if (!recipes.length) {
+    return [header, el('section', { class: 'card empty' },
+      el('h2', {}, 'No recipes yet'),
+      el('p', {}, 'Add the first one!')
+    )];
+  }
+  return [header, el('ul', { class: 'recipe-grid' }, recipes.map(recipeCard))];
+}
+
+export async function recipesPage({ container, isActive }) {
+  const cached = readCache(keys.list);
+  if (cached) render(container, ...view(cached, { updating: true }));
+  else render(container, el('p', { class: 'status' }, 'Loading recipes…'));
+
   try {
-    const { recipes } = await api('recipes');
-    if (!recipes.length) {
-      render(container, el('section', { class: 'card empty' },
-        el('h2', {}, 'No recipes yet'),
-        el('p', {}, 'Adding recipes is coming next. You are logged in and the database is connected ✓')
-      ));
-      return;
-    }
-    render(container, el('ul', { class: 'recipe-grid' }, recipes.map(recipeCard)));
+    const { recipes } = await api('recipes', { quiet: Boolean(cached) });
+    writeCache(keys.list, recipes);
+    if (isActive()) render(container, ...view(recipes));
   } catch (err) {
-    if (err.status === 401) return; // api.js already sent us to the login page
-    render(container, el('p', { class: 'status error' }, err.message));
+    if (err.status === 401 || !isActive()) return;
+    if (cached) {
+      render(container, ...view(cached), el('p', { class: 'status error' }, `Showing the saved copy. ${err.message}`));
+    } else {
+      render(container, el('p', { class: 'status error' }, err.message));
+    }
   }
 }

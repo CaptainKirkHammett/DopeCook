@@ -1,3 +1,5 @@
+import { clearRecipeCache } from './cache.js';
+
 // Fetch wrapper: JSON in/out, redirects to login on 401,
 // and shows a "waking up" message when the database is slow to respond.
 
@@ -11,12 +13,14 @@ function setWaking(visible) {
   if (el) el.hidden = !visible;
 }
 
-function startRequest() {
+function startRequest(quiet) {
+  if (quiet) return;
   pending += 1;
   if (pending === 1) slowTimer = setTimeout(() => setWaking(true), SLOW_MS);
 }
 
-function endRequest() {
+function endRequest(quiet) {
+  if (quiet) return;
   pending = Math.max(0, pending - 1);
   if (pending === 0) {
     clearTimeout(slowTimer);
@@ -31,8 +35,12 @@ export class ApiError extends Error {
   }
 }
 
-export async function api(path, { method = 'GET', body, redirectOn401 = true } = {}) {
-  startRequest();
+/**
+ * quiet: true skips the "waking up" banner (used for background refreshes
+ * while a saved copy is already on screen).
+ */
+export async function api(path, { method = 'GET', body, redirectOn401 = true, quiet = false } = {}) {
+  startRequest(quiet);
   try {
     const res = await fetch(`/api/${path}`, {
       method,
@@ -44,6 +52,7 @@ export async function api(path, { method = 'GET', body, redirectOn401 = true } =
     try { data = await res.json(); } catch { /* no JSON body */ }
 
     if (res.status === 401 && redirectOn401) {
+      clearRecipeCache();
       location.hash = '#/login';
     }
     if (!res.ok) {
@@ -51,6 +60,6 @@ export async function api(path, { method = 'GET', body, redirectOn401 = true } =
     }
     return data;
   } finally {
-    endRequest();
+    endRequest(quiet);
   }
 }

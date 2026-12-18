@@ -1,8 +1,22 @@
-// GET /api/recipes?q=&category=  — list of visible recipes (never includes image bytes)
+// Recipe endpoints. All require the family login.
+//   GET  /api/recipes?q=&category=   list (never includes image bytes)
+//   GET  /api/recipes/{id}           one recipe with ingredients and steps
+//   POST /api/recipes                create
+//   PUT  /api/recipes/{id}           update (replaces ingredients and steps)
+//   POST /api/recipes/{id}/hide      soft delete
+//   POST /api/recipes/{id}/unhide    restore
 import { app } from '@azure/functions';
 import { requireAuth } from '../lib/auth.js';
-import { query, sql } from '../lib/db.js';
+import { query, transaction, sql } from '../lib/db.js';
 import { serverError } from '../lib/respond.js';
+import { validateRecipe, parseId } from '../lib/recipe.js';
+
+const notFound = () => ({ status: 404, jsonBody: { error: 'Recipe not found' } });
+const badRequest = (errors) => ({ status: 400, jsonBody: { error: errors.join('. '), errors } });
+
+async function readJson(request) {
+  try { return await request.json(); } catch { return null; }
+}
 
 app.http('recipesList', {
   methods: ['GET'],
@@ -16,7 +30,7 @@ app.http('recipesList', {
       const result = await query(
         `SELECT r.RecipeId, r.Title, r.Category, r.PrepMinutes, r.CookMinutes, r.BaseServings,
                 CAST(CASE WHEN p.RecipeId IS NULL THEN 0 ELSE 1 END AS BIT) AS HasPhoto,
-                p.UploadedAt AS PhotoUpdatedAt
+                p.UploadedAt AS PhotoUpdatedAt, r.UpdatedAt
          FROM dbo.Recipes r
          LEFT JOIN dbo.RecipePhotos p ON p.RecipeId = r.RecipeId
          WHERE r.IsHidden = 0
@@ -35,3 +49,160 @@ app.http('recipesList', {
     }
   })
 });
+
+app.http('recipesGet', {
+  methods: ['GET'],
+  authLevel: 'anonymous',
+  route: 'recipes/{id}',
+  handler: requireAuth(async (request, context) => {
+    const id = parseId(request.params.id);
+    if (!id) return notFound();
+    try {
+      // One round trip, three result sets.
+      const result = await query(
+        `SELECT r.RecipeId, r.Title, r.Description, r.BaseServings, r.PrepMinutes, r.CookMinutes,
+                r.Category, r.Tags, r.AddedBy, r.IsHidden, r.CreatedAt, r.UpdatedAt,
+                CAST(CASE WHEN p.RecipeId IS NULL THEN 0 ELSE 1 END AS BIT) AS HasPhoto,
+                p.UploadedAt AS PhotoUpdatedAt
+         FROM dbo.Recipes r
+         LEFT JOIN dbo.RecipePhotos p ON p.RecipeId = r.RecipeId
+         WHERE r.RecipeId = @id;
+
+         SELECT Quantity, Unit, Name, Note, Scales
+         FROM dbo.RecipeIngredients WHERE RecipeId = @id ORDER BY SortOrder;
+
+         SELECT Instruction
+         FROM dbo.RecipeSteps WHERE RecipeId = @id ORDER BY StepNumber;`,
+        (r) => r.input('id', sql.Int, id)
+      );
+      const [recipes, ingredients, steps] = result.recordsets;
+      if (!recipes.length) return notFound();
+      return {
+        status: 200,
+        jsonBody: {
+          recipe: {
+            ...recipes[0],
+            ingredients: ingredients.map((i) => ({ ...i, Quantity: i.Quantity === null ? null : Number(i.Quantity) })),
+            steps: steps.map((s) => s.Instruction)
+          }
+        }
+      };
+    } catch (err) {
+      return serverError(context, err);
+    }
+  })
+});
+
+// Writes ingredients and steps for a recipe inside an open transaction.
+async function writeChildren(newRequest, id, recipe) {
+  await newRequest().input('id', sql.Int, id).query(
+    `DELETE FROM dbo.RecipeIngredients WHERE RecipeId = @id;
+     DELETE FROM dbo.RecipeSteps WHERE RecipeId = @id;`
+  );
+  for (const [index, ing] of recipe.ingredients.entries()) {
+    await newRequest()
+      .input('id', sql.Int, id)
+      .input('sort', sql.Int, index + 1)
+      .input('quantity', sql.Decimal(10, 3), ing.quantity)
+      .input('unit', sql.NVarChar(20), ing.unit)
+      .input('name', sql.NVarChar(200), ing.name)
+      .input('note', sql.NVarChar(200), ing.note)
+      .input('scales', sql.Bit, ing.scales)
+      .query(`INSERT INTO dbo.RecipeIngredients (RecipeId, SortOrder, Quantity, Unit, Name, Note, Scales)
+              VALUES (@id, @sort, @quantity, @unit, @name, @note, @scales)`);
+  }
+  for (const [index, instruction] of recipe.steps.entries()) {
+    await newRequest()
+      .input('id', sql.Int, id)
+      .input('num', sql.Int, index + 1)
+      .input('text', sql.NVarChar(2000), instruction)
+      .query('INSERT INTO dbo.RecipeSteps (RecipeId, StepNumber, Instruction) VALUES (@id, @num, @text)');
+  }
+}
+
+function bindRecipe(request, r) {
+  return request
+    .input('title', sql.NVarChar(200), r.title)
+    .input('description', sql.NVarChar(1000), r.description)
+    .input('baseServings', sql.Decimal(6, 2), r.baseServings)
+    .input('prep', sql.Int, r.prepMinutes)
+    .input('cook', sql.Int, r.cookMinutes)
+    .input('category', sql.NVarChar(50), r.category)
+    .input('tags', sql.NVarChar(400), r.tags)
+    .input('addedBy', sql.NVarChar(100), r.addedBy);
+}
+
+app.http('recipesCreate', {
+  methods: ['POST'],
+  authLevel: 'anonymous',
+  route: 'recipes',
+  handler: requireAuth(async (request, context) => {
+    const { value, errors } = validateRecipe(await readJson(request));
+    if (errors) return badRequest(errors);
+    try {
+      const id = await transaction(async (newRequest) => {
+        const inserted = await bindRecipe(newRequest(), value).query(
+          `INSERT INTO dbo.Recipes (Title, Description, BaseServings, PrepMinutes, CookMinutes, Category, Tags, AddedBy)
+           OUTPUT INSERTED.RecipeId
+           VALUES (@title, @description, @baseServings, @prep, @cook, @category, @tags, @addedBy)`
+        );
+        const newId = inserted.recordset[0].RecipeId;
+        await writeChildren(newRequest, newId, value);
+        return newId;
+      });
+      return { status: 201, jsonBody: { recipeId: id } };
+    } catch (err) {
+      return serverError(context, err);
+    }
+  })
+});
+
+app.http('recipesUpdate', {
+  methods: ['PUT'],
+  authLevel: 'anonymous',
+  route: 'recipes/{id}',
+  handler: requireAuth(async (request, context) => {
+    const id = parseId(request.params.id);
+    if (!id) return notFound();
+    const { value, errors } = validateRecipe(await readJson(request));
+    if (errors) return badRequest(errors);
+    try {
+      const found = await transaction(async (newRequest) => {
+        const updated = await bindRecipe(newRequest(), value).input('id', sql.Int, id).query(
+          `UPDATE dbo.Recipes
+           SET Title = @title, Description = @description, BaseServings = @baseServings,
+               PrepMinutes = @prep, CookMinutes = @cook, Category = @category, Tags = @tags,
+               AddedBy = @addedBy, UpdatedAt = SYSUTCDATETIME()
+           WHERE RecipeId = @id`
+        );
+        if (updated.rowsAffected[0] === 0) return false;
+        await writeChildren(newRequest, id, value);
+        return true;
+      });
+      return found ? { status: 200, jsonBody: { recipeId: id } } : notFound();
+    } catch (err) {
+      return serverError(context, err);
+    }
+  })
+});
+
+for (const [name, hidden] of [['hide', true], ['unhide', false]]) {
+  app.http(`recipes_${name}`, {
+    methods: ['POST'],
+    authLevel: 'anonymous',
+    route: `recipes/{id}/${name}`,
+    handler: requireAuth(async (request, context) => {
+      const id = parseId(request.params.id);
+      if (!id) return notFound();
+      try {
+        const result = await query(
+          'UPDATE dbo.Recipes SET IsHidden = @hidden, UpdatedAt = SYSUTCDATETIME() WHERE RecipeId = @id',
+          (r) => r.input('id', sql.Int, id).input('hidden', sql.Bit, hidden)
+        );
+        return result.rowsAffected[0] ? { status: 200, jsonBody: { ok: true } } : notFound();
+      } catch (err) {
+        return serverError(context, err);
+      }
+    })
+  });
+}

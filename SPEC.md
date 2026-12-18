@@ -235,7 +235,7 @@ All writes use parameterized queries (never string-built SQL).
 
 - Plain HTML, CSS and JavaScript modules — **no build step**, no framework. Hash-based routing (`#/recipes/42`).
 - Mobile-first layout, works on desktop too. Large tap targets, readable in a kitchen.
-- Cold start handling: the serverless database may be asleep. If a request takes > 2 s, show "Waking up the recipe book…". The API retries the DB connection for up to ~60 s.
+- Cold start handling: the serverless database may be asleep. Pages first show the copy of recipes saved on the phone (localStorage) and refresh quietly in the background, which also wakes the database. Only when there is no saved copy, and a request takes > 2 s, show "Waking up the recipe book…". The API retries the DB connection for up to ~60 s. Saved recipes are cleared on logout.
 - Friendly empty states ("No recipes yet — add the first one!").
 
 ---

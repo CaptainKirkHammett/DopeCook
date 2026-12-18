@@ -1,18 +1,39 @@
-// Hash-based router: #/login, #/ (recipe list). More routes come in later milestones.
+// Hash-based router.
+//   #/login                 login
+//   #/                      recipe list
+//   #/recipes/new           add recipe
+//   #/recipes/{id}          view recipe
+//   #/recipes/{id}/edit     edit recipe
 import { api } from './api.js';
 import { el, render } from './dom.js';
+import { clearRecipeCache } from './cache.js';
 import { loginPage } from './pages/login.js';
 import { recipesPage } from './pages/recipes.js';
+import { recipePage } from './pages/recipe.js';
+import { editPage } from './pages/edit.js';
 
 const container = document.getElementById('app');
 const logoutButton = document.getElementById('logout');
 
+// Each navigation gets a number; pages use isActive() so a slow response
+// from an old page never overwrites the page you've moved on to.
+let routeNumber = 0;
+
 async function route() {
   const hash = location.hash || '#/';
+  const mine = ++routeNumber;
+  const ctx = { container, isActive: () => mine === routeNumber };
   logoutButton.hidden = hash === '#/login';
+  window.scrollTo(0, 0);
 
   if (hash === '#/login') return loginPage(container);
-  if (hash === '#/' || hash === '#') return recipesPage(container);
+  if (hash === '#/' || hash === '#') return recipesPage(ctx);
+  if (hash === '#/recipes/new') return editPage({ ...ctx, id: null });
+
+  let match = hash.match(/^#\/recipes\/(\d+)$/);
+  if (match) return recipePage({ ...ctx, id: Number(match[1]) });
+  match = hash.match(/^#\/recipes\/(\d+)\/edit$/);
+  if (match) return editPage({ ...ctx, id: Number(match[1]) });
 
   render(container, el('section', { class: 'card' },
     el('h2', {}, 'Not found'),
@@ -21,7 +42,8 @@ async function route() {
 }
 
 logoutButton.addEventListener('click', async () => {
-  try { await api('logout', { method: 'POST', redirectOn401: false }); } catch { /* ignore */ }
+  try { await api('logout', { method: 'POST', redirectOn401: false, quiet: true }); } catch { /* ignore */ }
+  clearRecipeCache();
   location.hash = '#/login';
 });
 
