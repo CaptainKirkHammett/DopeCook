@@ -1,0 +1,63 @@
+# CLAUDE.md — Family Recipe Book
+
+Read `SPEC.md` for the full product spec. This file covers how to work in the repo.
+
+## About the owner
+- kir: Python background, works in analytics (Power BI, SQL). Comfortable with SQL; newer to JavaScript and Azure.
+- Codes mostly **from a phone** with Claude Code. Keep changes small, explain briefly what changed and why, and prefer one focused commit per task.
+- There is no way to click around a local browser from the phone: verify with tests and by reasoning, and say clearly what kir should check on the live site after deploy.
+
+## Stack
+- Frontend: plain HTML/CSS/JS ES modules in `/src`. **No build step, no framework, no bundler.**
+- API: Azure Functions (Node.js 20, v4 programming model) in `/api`, managed by Azure Static Web Apps.
+- Database: Azure SQL Database (T-SQL), serverless free offer. Driver: `mssql` npm package.
+- AI: any OpenAI-compatible Chat Completions API, called with plain `fetch` from `/api` only. Default provider is GitHub Models (free). **No vendor AI SDKs** — the provider must stay swappable via `AI_ENDPOINT` / `AI_API_KEY` / `AI_MODEL`.
+- Hosting/deploy: Azure Static Web Apps (Free). Push to `main` deploys via the GitHub Actions workflow Azure generated.
+
+## Repo layout
+```
+/src                     static site (app_location)
+  index.html
+  css/
+  js/
+    app.js               router + bootstrapping
+    api.js               fetch wrapper (handles 401 → login, slow-request message)
+    scaling.js           pure scaling/rounding logic (unit-tested)
+    pages/               one module per page
+/api                     Azure Functions (api_location)
+  package.json
+  src/functions/         one file per endpoint group
+  src/lib/db.js          connection pool + retry for cold starts
+  src/lib/auth.js        cookie sign/verify, requireAuth wrapper
+  src/lib/ai.js          provider-agnostic chat call + JSON validation
+/db/migrations           NNN_description.sql, applied manually in Azure portal Query editor
+/tests                   node:test unit tests (scaling, auth token, matching)
+staticwebapp.config.json routes, navigation fallback, security headers
+SPEC.md  SETUP.md  CLAUDE.md
+```
+
+## Rules
+- **Never commit secrets.** All secrets come from environment variables (see SPEC §10). Use `local.settings.json` only locally and keep it in `.gitignore`.
+- **Every API endpoint except `login` must go through `requireAuth`.** Add a test or a checklist note whenever you add an endpoint.
+- **Parameterized SQL only** (`request.input(...)`). Never build SQL from strings.
+- Recipe updates that touch ingredients/steps run in a **single transaction**.
+- List endpoints must **never select `ImageData`**.
+- Schema changes = a **new** migration file. Never edit an applied migration. Tell kir to run it in the Query editor, and write the SQL so it is safe to re-run where practical (`IF NOT EXISTS`).
+- Keep the free tier free: no new Azure resources, no paid services, without asking kir first.
+- Keep the AI call small (free tiers limit tokens per request): compact recipe list, `max_tokens` ≈ 1000, daily cap enforced.
+- AI is optional: if `AI_ENDPOINT` is unset or the provider errors/rate-limits, the app must keep working with ingredient matching only.
+- Use only standard Chat Completions fields so any OpenAI-compatible provider works; don't rely on provider-specific features.
+- Frontend must work on mobile Safari and Chrome. No dependencies loaded from CDNs for core features.
+- Accessibility basics: labels on inputs, alt text on photos (recipe title), focus states.
+
+## Testing
+- `node --test tests/` — run before every commit. Scaling and rounding logic must stay fully covered.
+- API logic that doesn't need the DB (auth tokens, JSON validation, ingredient matching) gets unit tests too.
+- If something can only be verified on the live site, finish your reply with a short "Check after deploy" list.
+
+## Commits
+- Small, descriptive messages: `feat: servings scaler`, `fix: photo orientation on iPhone`.
+- Work on `main` for small changes. For bigger features use a branch + PR: Static Web Apps creates a preview URL for each PR (note: previews use the same database).
+
+## Current milestone
+Start with milestone 1 in `SPEC.md` §11 and work down. Update this line as milestones complete.
