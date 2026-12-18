@@ -10,15 +10,13 @@
 </head>
 <body>
   <header class="site-header">
-    <h1>DopeCook</h1>
-    <p class="tagline">Our family recipe book</p>
+    <a class="brand" href="#/">
+      <h1>DopeCook</h1>
+      <p class="tagline">Our family recipe book</p>
+    </a>
+    <button type="button" id="logout" class="btn btn-quiet" hidden>Log out</button>
   </header>
-  <main id="app">
-    <section class="card">
-      <h2>Coming soon</h2>
-      <p>The recipe book is being built.</p>
-      <p class="status" id="api-status" aria-live="polite">Checking the API…</p>
-    </section>
-  </main>
+  <p id="waking" class="waking" role="status" hidden>Waking up the recipe book…</p>
+  <main id="app"></main>
 </body>
 </html>

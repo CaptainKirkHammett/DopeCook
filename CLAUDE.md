@@ -38,7 +38,7 @@ SPEC.md  SETUP.md  CLAUDE.md
 
 ## Rules
 - **Never commit secrets.** All secrets come from environment variables (see SPEC §10). Use `local.settings.json` only locally and keep it in `.gitignore`.
-- **Every API endpoint except `login` and `health` (which returns no data) must go through `requireAuth`.** Add a test or a checklist note whenever you add an endpoint.
+- **Every API endpoint except `login`, `logout` and `health` (none of which return data) must go through `requireAuth`.** Add a test or a checklist note whenever you add an endpoint.
 - **Parameterized SQL only** (`request.input(...)`). Never build SQL from strings.
 - Recipe updates that touch ingredients/steps run in a **single transaction**.
 - List endpoints must **never select `ImageData`**.
@@ -60,4 +60,4 @@ SPEC.md  SETUP.md  CLAUDE.md
 - Work on `main` for small changes. For bigger features use a branch + PR: Static Web Apps creates a preview URL for each PR (note: previews use the same database).
 
 ## Current milestone
-Milestone 1 (skeleton) done. Next: milestone 2 (database connection). `001_init.sql` has already been applied in Azure. Update this line as milestones complete.
+Milestones 1–3 done (skeleton, DB connection, shared-password login). Next: milestone 4 (recipes: view, add, edit, hide). `001_init.sql` has been applied in Azure. DB access goes through `query()` in `api/src/lib/db.js`; DOM is built with `el()` from `src/js/dom.js` (no innerHTML). Update this line as milestones complete.

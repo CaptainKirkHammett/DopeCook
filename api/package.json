@@ -9,6 +9,7 @@
     "node": ">=20"
   },
   "dependencies": {
-    "@azure/functions": "^4.5.0"
+    "@azure/functions": "^4.5.0",
+    "mssql": "^11.0.3"
   }
 }

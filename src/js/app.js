@@ -1,17 +1,29 @@
-// Milestone 1: confirm the site and the API are both deployed.
+// Hash-based router: #/login, #/ (recipe list). More routes come in later milestones.
+import { api } from './api.js';
+import { el, render } from './dom.js';
+import { loginPage } from './pages/login.js';
+import { recipesPage } from './pages/recipes.js';
 
-async function checkApi() {
-  const el = document.getElementById('api-status');
-  try {
-    const res = await fetch('/api/health', { headers: { Accept: 'application/json' } });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const data = await res.json();
-    el.textContent = data.ok ? 'API is up ✓' : 'API answered, but not OK';
-    el.classList.add(data.ok ? 'ok' : 'error');
-  } catch (err) {
-    el.textContent = `API not reachable (${err.message})`;
-    el.classList.add('error');
-  }
+const container = document.getElementById('app');
+const logoutButton = document.getElementById('logout');
+
+async function route() {
+  const hash = location.hash || '#/';
+  logoutButton.hidden = hash === '#/login';
+
+  if (hash === '#/login') return loginPage(container);
+  if (hash === '#/' || hash === '#') return recipesPage(container);
+
+  render(container, el('section', { class: 'card' },
+    el('h2', {}, 'Not found'),
+    el('p', {}, el('a', { href: '#/' }, 'Back to recipes'))
+  ));
 }
 
-checkApi();
+logoutButton.addEventListener('click', async () => {
+  try { await api('logout', { method: 'POST', redirectOn401: false }); } catch { /* ignore */ }
+  location.hash = '#/login';
+});
+
+window.addEventListener('hashchange', route);
+route();
