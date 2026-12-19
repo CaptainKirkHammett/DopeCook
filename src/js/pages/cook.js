@@ -104,11 +104,14 @@ function aiSection(getHave, getIgnoreBasics, recipes) {
           f.reason && el('span', { class: 'muted small' }, ` — ${f.reason}`)))),
         res.newIdeas.length > 0 && el('h3', {}, t('cook.newIdeas')),
         ...res.newIdeas.map((idea) => el('article', { class: 'idea' },
-          el('h4', {}, idea.title),
+          // Authentic name in the title font; the translated name below it when they differ.
+          el('h4', { class: 'idea-name' }, idea.nativeName || idea.title),
+          idea.nativeScript && el('p', { class: 'idea-script' }, idea.nativeScript),
+          idea.nativeName && normalize(idea.nativeName) !== normalize(idea.title) && el('p', { class: 'idea-title' }, idea.title),
           idea.cuisine && el('p', { class: 'idea-cuisine' }, idea.cuisine),
           el('p', { class: 'small' }, el('span', { class: 'muted' }, t('cook.uses')), idea.ingredients.join(', ')),
           idea.method && el('p', { class: 'small' }, idea.method),
-          el('p', { class: 'small' }, el('a', { href: recipeSearchUrl(idea.title), target: '_blank', rel: 'noopener noreferrer' },
+          el('p', { class: 'small' }, el('a', { href: recipeSearchUrl(idea.nativeName || idea.title), target: '_blank', rel: 'noopener noreferrer' },
             t('cook.findRecipes'))),
           canEdit() && el('button', { type: 'button', class: 'btn btn-quiet btn-compact', onclick: () => saveIdeaAsDraft(idea) },
             t('cook.saveIdea'))
