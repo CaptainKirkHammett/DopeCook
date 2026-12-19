@@ -12,6 +12,12 @@ import { normalize, isToTry } from '../search.js';
 import { t, currentLang } from '../i18n.js';
 import { ingredientLabel, catalogName } from '../names.js';
 
+/** A web search for real recipes (with ratings and reviews) of an AI idea. The AI can't give real links itself. */
+export function recipeSearchUrl(title, lang = currentLang()) {
+  const words = `${String(title ?? '').trim()} ${lang === 'fi' ? 'resepti' : 'recipe'}`;
+  return `https://www.google.com/search?q=${encodeURIComponent(words)}`;
+}
+
 /**
  * Suggestions for the "what do you have" box: ingredient names from the server (most used first),
  * plus any names in the recipe list, without duplicates (case/accent-insensitive).
@@ -101,6 +107,8 @@ function aiSection(getHave, getIgnoreBasics, recipes) {
           el('h4', {}, idea.title),
           el('p', { class: 'small' }, el('span', { class: 'muted' }, t('cook.uses')), idea.ingredients.join(', ')),
           idea.method && el('p', { class: 'small' }, idea.method),
+          el('p', { class: 'small' }, el('a', { href: recipeSearchUrl(idea.title), target: '_blank', rel: 'noopener noreferrer' },
+            t('cook.findRecipes'))),
           canEdit() && el('button', { type: 'button', class: 'btn btn-quiet btn-compact', onclick: () => saveIdeaAsDraft(idea) },
             t('cook.saveIdea'))
         )),

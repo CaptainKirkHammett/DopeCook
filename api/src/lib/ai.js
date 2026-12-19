@@ -43,7 +43,7 @@ export function buildMessages(have, recipes, { ignoreBasics = true, lang = 'en' 
     'You help a family decide what to cook. Answer with JSON only, no other text, in exactly this shape:',
     '{"familyMatches":[{"recipeId":123,"reason":"short reason"}],"newIdeas":[{"title":"...","ingredients":["..."],"method":"1-2 short sentences"}]}',
     'familyMatches: up to 5 recipes from the family list that fit best what they have (use the numeric id from the list). Empty if none fit.',
-    `newIdeas: exactly ${IDEA_COUNT} different simple dishes that mainly use what they have (vary the style: soups, pasta, salads, oven dishes, snacks…); assume salt, pepper, oil and water are available. Keep each method to 1-2 sentences and list at most 8 ingredients.`,
+    `newIdeas: exactly ${IDEA_COUNT} different simple dishes that mainly use what they have (vary the style: soups, pasta, salads, oven dishes, snacks…). Prefer well-known, popular dishes that home cooks consistently rate highly over unusual combinations, and use the dish's usual name so it is easy to look up; assume salt, pepper, oil and water are available. Keep each method to 1-2 sentences and list at most 8 ingredients.`,
     'Keep it short and practical.',
     lang === 'fi'
       ? 'Write reasons, titles, ingredients and methods in Finnish (suomeksi).'

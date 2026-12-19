@@ -110,3 +110,9 @@ test('AI is told to answer in Finnish when the site is in Finnish', async () => 
   assert.match(fi.content, /Finnish \(suomeksi\)/);
   assert.match(en.content, /in English/);
 });
+
+test('AI idea search link uses the language-specific recipe word', async () => {
+  const { recipeSearchUrl } = await import('../src/js/pages/cook.js');
+  assert.equal(recipeSearchUrl('Shakshuka', 'fi'), 'https://www.google.com/search?q=Shakshuka%20resepti');
+  assert.equal(recipeSearchUrl('Pad thai & tofu', 'en'), 'https://www.google.com/search?q=Pad%20thai%20%26%20tofu%20recipe');
+});
