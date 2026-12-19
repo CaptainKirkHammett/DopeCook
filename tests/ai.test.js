@@ -32,7 +32,7 @@ test('parseSuggestions keeps only valid parts, even inside code fences', () => {
   }) + '\n```';
   const out = parseSuggestions(answer, [7, 8]);
   assert.deepEqual(out.familyMatches, [{ recipeId: 7, reason: 'You have salmon' }]);
-  assert.deepEqual(out.newIdeas, [{ title: 'Salmon pasta', nativeName: '', nativeScript: '', cuisine: '', ingredients: ['salmon', 'pasta'], method: 'Cook.' }]);
+  assert.deepEqual(out.newIdeas, [{ title: 'Salmon pasta', nativeName: '', nativeScript: '', cuisine: '', ingredients: ['salmon', 'pasta'], description: 'Cook.' }]);
 });
 
 test('parseSuggestions rejects non-JSON answers', () => {
@@ -104,4 +104,13 @@ test('ideas carry the authentic dish name (Latin letters) and the original scrip
   const out = parseSuggestions('{"familyMatches":[],"newIdeas":[{"title":"Mapo-tofu","nativeName":"Mapo Doufu","nativeScript":"麻婆豆腐","cuisine":"Kiinalainen","ingredients":["tofu"],"method":"Paista."}]}', []);
   assert.equal(out.newIdeas[0].nativeName, 'Mapo Doufu');
   assert.equal(out.newIdeas[0].nativeScript, '麻婆豆腐');
+});
+
+test('ideas describe the dish, not the cooking steps', async () => {
+  const { buildMessages, parseSuggestions } = await import('../api/src/lib/ai.js');
+  const prompt = buildMessages(['egg'], [])[0].content;
+  assert.match(prompt, /describe the dish itself/);
+  assert.doesNotMatch(prompt, /"method"/);
+  const out = parseSuggestions('{"familyMatches":[],"newIdeas":[{"title":"Dal","description":"Creamy, mildly spiced lentils.","ingredients":["lentil"]}]}', []);
+  assert.equal(out.newIdeas[0].description, 'Creamy, mildly spiced lentils.');
 });

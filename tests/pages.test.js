@@ -336,7 +336,7 @@ test('frontend pages render and talk to the API correctly', async (t) => {
     setAiEnabled(true);
     responses['POST /api/suggest'] = [200, {
       familyMatches: [{ recipeId: 1, title: 'Omelette', reason: 'Quick with eggs' }],
-      newIdeas: [{ title: 'Egg fried rice', ingredients: ['eggs', 'rice', 'soy sauce'], method: 'Fry rice, add eggs.' }],
+      newIdeas: [{ title: 'Egg fried rice', nativeName: 'Dan Chao Fan', ingredients: ['eggs', 'rice', 'soy sauce'], description: 'Smoky wok-fried rice with egg.' }],
       remainingToday: 29
     }];
     await go(dom, '#/cook');
@@ -350,6 +350,12 @@ test('frontend pages render and talk to the API correctly', async (t) => {
     assert.match($('.ai-results').textContent, /Quick with eggs/);
     assert.match($('.ai-results').textContent, /Egg fried rice/);
     assert.match($('.ai-results').textContent, /29 AI requests left today/);
+    assert.equal($('.idea-name').textContent, 'Dan Chao Fan');
+    assert.match($('.idea-description').textContent, /Smoky wok-fried rice/);
+    const search = $('.idea-search');
+    assert.equal(search.getAttribute('href'), 'https://www.google.com/search?hl=en&q=authentic%20Dan%20Chao%20Fan%20recipe');
+    assert.match(search.getAttribute('aria-label'), /Search Google for English recipes: Dan Chao Fan/);
+    assert.ok(search.querySelector('svg'), 'icon, not a long text link');
 
     // save an idea as a new recipe draft
     [...$$('.idea button')].find((b) => /Save as new recipe/.test(b.textContent)).click();
@@ -357,7 +363,7 @@ test('frontend pages render and talk to the API correctly', async (t) => {
     assert.equal(dom.window.location.hash, '#/recipes/new');
     assert.equal($('#f-title').value, 'Egg fried rice');
     assert.deepEqual($$('.ingredient-row .name').map((i) => i.value), ['eggs', 'rice', 'soy sauce']);
-    assert.equal($('.step-row textarea').value, 'Fry rice, add eggs.');
+    assert.match($('#f-description').value, /^Smoky wok-fried rice with egg\./, 'the dish description goes into the description');
     assert.equal($$('input[name="tried"]').find((r) => r.value === 'no').checked, true, 'saved ideas start as "to try"');
     await go(dom, '#/recipes/new');
     assert.equal($('#f-title').value, '', 'the draft is used only once');

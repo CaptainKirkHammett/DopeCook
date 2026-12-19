@@ -12,10 +12,28 @@ import { normalize, isToTry } from '../search.js';
 import { t, currentLang } from '../i18n.js';
 import { ingredientLabel, catalogName } from '../names.js';
 
-/** A web search for real recipes (with ratings and reviews) of an AI idea. The AI can't give real links itself. */
-export function recipeSearchUrl(title, lang = currentLang()) {
-  const words = `${String(title ?? '').trim()} ${lang === 'fi' ? 'resepti' : 'recipe'}`;
-  return `https://www.google.com/search?q=${encodeURIComponent(words)}`;
+/**
+ * A web search for real recipes of an AI idea. Always in English, by the dish's authentic name,
+ * so international recipe sites come up rather than Finnish ones. The AI can't give real links itself.
+ */
+export function recipeSearchUrl(name) {
+  const q = `authentic ${String(name ?? '').trim()} recipe`;
+  return `https://www.google.com/search?hl=en&q=${encodeURIComponent(q)}`;
+}
+
+/** Small magnifier icon (SVG built with DOM calls: no innerHTML). */
+function searchIcon() {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('focusable', 'false');
+  const circle = document.createElementNS(ns, 'circle');
+  for (const [k, v] of Object.entries({ cx: '10.5', cy: '10.5', r: '6.5' })) circle.setAttribute(k, v);
+  const line = document.createElementNS(ns, 'line');
+  for (const [k, v] of Object.entries({ x1: '15.5', y1: '15.5', x2: '21', y2: '21' })) line.setAttribute(k, v);
+  svg.append(circle, line);
+  return svg;
 }
 
 /**
@@ -73,9 +91,9 @@ function saveIdeaAsDraft(idea) {
   try {
     sessionStorage.setItem('dc:draft', JSON.stringify({
       title: idea.title,
-      description: t('edit.draftDescription'),
+      description: [idea.description, t('edit.draftDescription')].filter(Boolean).join(' '),
       ingredients: idea.ingredients.map((name) => ({ name })),
-      steps: idea.method ? [idea.method] : []
+      steps: []
     }));
   } catch { /* storage unavailable: the form just opens empty */ }
   location.hash = '#/recipes/new';
@@ -109,10 +127,13 @@ function aiSection(getHave, getIgnoreBasics, recipes) {
           idea.nativeScript && el('p', { class: 'idea-script' }, idea.nativeScript),
           idea.nativeName && normalize(idea.nativeName) !== normalize(idea.title) && el('p', { class: 'idea-title' }, idea.title),
           idea.cuisine && el('p', { class: 'idea-cuisine' }, idea.cuisine),
-          el('p', { class: 'small' }, el('span', { class: 'muted' }, t('cook.uses')), idea.ingredients.join(', ')),
-          idea.method && el('p', { class: 'small' }, idea.method),
-          el('p', { class: 'small' }, el('a', { href: recipeSearchUrl(idea.nativeName || idea.title), target: '_blank', rel: 'noopener noreferrer' },
-            t('cook.findRecipes'))),
+          idea.description && el('p', { class: 'idea-description' }, idea.description),
+          idea.ingredients.length > 0 && el('p', { class: 'idea-ingredients' },
+            el('span', { class: 'muted' }, t('cook.uses')), idea.ingredients.join(', ')),
+          el('a', {
+            class: 'idea-search', href: recipeSearchUrl(idea.nativeName || idea.title), target: '_blank', rel: 'noopener noreferrer',
+            'aria-label': t('cook.findRecipes', { name: idea.nativeName || idea.title }), title: t('cook.findRecipes', { name: idea.nativeName || idea.title })
+          }, searchIcon()),
           canEdit() && el('button', { type: 'button', class: 'btn btn-quiet btn-compact', onclick: () => saveIdeaAsDraft(idea) },
             t('cook.saveIdea'))
         )),
