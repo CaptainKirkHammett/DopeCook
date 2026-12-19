@@ -1,6 +1,7 @@
 // Full-screen photo viewer with previous/next. Closes on ✕, Escape, tapping the
 // background, or navigating to another page.
 import { el } from './dom.js';
+import { t } from './i18n.js';
 
 let current = null;
 
@@ -20,19 +21,19 @@ export function openLightbox(photos, startIndex, alt) {
   const counter = el('p', { class: 'lightbox-counter', 'aria-live': 'polite' });
   const show = () => {
     img.src = photos[index];
-    img.alt = `${alt} (photo ${index + 1} of ${photos.length})`;
+    img.alt = t('lightbox.alt', { title: alt, i: index + 1, n: photos.length });
     counter.textContent = photos.length > 1 ? `${index + 1} / ${photos.length}` : '';
   };
   const step = (d) => { index = (index + d + photos.length) % photos.length; show(); };
 
-  const closeBtn = el('button', { type: 'button', class: 'btn btn-small lightbox-close', 'aria-label': 'Close photo', onclick: closeLightbox }, '✕');
+  const closeBtn = el('button', { type: 'button', class: 'btn btn-small lightbox-close', 'aria-label': t('lightbox.close'), onclick: closeLightbox }, '✕');
   const overlay = el('div', { class: 'lightbox', role: 'dialog', 'aria-modal': 'true', 'aria-label': alt },
     closeBtn,
     img,
     photos.length > 1 && el('div', { class: 'lightbox-nav' },
-      el('button', { type: 'button', class: 'btn btn-small', 'aria-label': 'Previous photo', onclick: () => step(-1) }, '←'),
+      el('button', { type: 'button', class: 'btn btn-small', 'aria-label': t('lightbox.prev'), onclick: () => step(-1) }, '←'),
       counter,
-      el('button', { type: 'button', class: 'btn btn-small', 'aria-label': 'Next photo', onclick: () => step(1) }, '→')
+      el('button', { type: 'button', class: 'btn btn-small', 'aria-label': t('lightbox.next'), onclick: () => step(1) }, '→')
     )
   );
   overlay.addEventListener('click', (e) => { if (e.target === overlay) closeLightbox(); });

@@ -7,10 +7,11 @@ import { photoUrl } from '../photo.js';
 import { canEdit } from '../session.js';
 import { filterRecipes, categoriesOf, isToTry } from '../search.js';
 import { canInstall, onInstallAvailability, promptInstall, isInstalled } from '../pwa.js';
+import { t } from '../i18n.js';
 
 export function minutesLabel(recipe) {
   const total = (recipe.PrepMinutes || 0) + (recipe.CookMinutes || 0);
-  return total ? `${total} min` : null;
+  return total ? t('common.min', { n: total }) : null;
 }
 
 // Kept while you move between pages, so "back" returns to the same search.
@@ -26,7 +27,7 @@ function recipeCard(recipe) {
       el('div', { class: 'card-body' },
         el('h3', {}, recipe.Title),
         (meta || isToTry(recipe)) && el('p', { class: 'muted' },
-          isToTry(recipe) && el('span', { class: 'to-try-badge' }, 'To try'),
+          isToTry(recipe) && el('span', { class: 'to-try-badge' }, t('badge.toTry')),
           isToTry(recipe) && meta && ' ',
           meta)
       )
@@ -37,7 +38,7 @@ function recipeCard(recipe) {
 /** "Install app" button (Android Chrome); a hint for other browsers; nothing once installed. */
 function installBox() {
   if (isInstalled()) return null;
-  const button = el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => promptInstall() }, '📲 Install app');
+  const button = el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => promptInstall() }, t('list.install'));
   const box = el('div', { class: 'install-box' }, button);
   const sync = (available) => { box.hidden = !available; };
   sync(canInstall());
@@ -53,10 +54,10 @@ function buildPage(container) {
   let recipes = [];
   const status = el('span', { class: 'muted small', 'aria-live': 'polite' });
   const search = el('input', {
-    id: 'recipe-search', type: 'search', placeholder: 'Search recipes or ingredients',
-    autocomplete: 'off', enterkeyhint: 'search', 'aria-label': 'Search recipes', value: filters.query
+    id: 'recipe-search', type: 'search', placeholder: t('list.searchPlaceholder'),
+    autocomplete: 'off', enterkeyhint: 'search', 'aria-label': t('list.searchLabel'), value: filters.query
   });
-  const chips = el('div', { class: 'chips', role: 'group', 'aria-label': 'Filter by category' });
+  const chips = el('div', { class: 'chips', role: 'group', 'aria-label': t('list.filterLabel') });
   const count = el('p', { class: 'muted small result-count', 'aria-live': 'polite' });
   const results = el('div');
   const controls = el('div', { class: 'list-controls' }, search, chips, count);
@@ -69,34 +70,34 @@ function buildPage(container) {
     const toTryChip = anyToTry && el('button', {
       type: 'button', class: 'chip chip-to-try', 'aria-pressed': String(filters.toTryOnly),
       onclick: () => { filters.toTryOnly = !filters.toTryOnly; drawChips(); drawResults(); }
-    }, '🧪 To try');
+    }, t('list.toTry'));
     const chip = (label, value) => el('button', {
       type: 'button', class: 'chip', 'aria-pressed': String(filters.category === value),
       onclick: () => { filters.category = filters.category === value && value ? '' : value; drawChips(); drawResults(); }
     }, label);
-    render(chips, toTryChip, ...(cats.length > 1 ? [chip('All', ''), ...cats.map((c) => chip(c, c))] : []));
+    render(chips, toTryChip, ...(cats.length > 1 ? [chip(t('list.all'), ''), ...cats.map((c) => chip(c, c))] : []));
   }
 
   function drawResults() {
     if (!recipes.length) {
       controls.hidden = true;
       render(results, el('section', { class: 'card empty' },
-        el('h2', {}, 'No recipes yet'),
-        el('p', {}, canEdit() ? 'Add the first one!' : 'Nothing has been added yet.')
+        el('h2', {}, t('list.emptyTitle')),
+        el('p', {}, canEdit() ? t('list.emptyEditor') : t('list.emptyViewer'))
       ));
       return;
     }
     controls.hidden = false;
     const shown = filterRecipes(recipes, filters);
     const filtering = Boolean(filters.query.trim() || filters.category || filters.toTryOnly);
-    count.textContent = filtering ? `${shown.length} of ${recipes.length} recipes` : '';
+    count.textContent = filtering ? t('list.count', { shown: shown.length, total: recipes.length }) : '';
     if (!shown.length) {
       render(results, el('section', { class: 'card empty' },
-        el('h2', {}, 'Nothing found'),
-        el('p', {}, 'Try another word, or ',
+        el('h2', {}, t('list.nothingTitle')),
+        el('p', {}, t('list.nothingText'),
           el('button', { type: 'button', class: 'link-button', onclick: () => {
             filters.query = ''; filters.category = ''; filters.toTryOnly = false; search.value = ''; drawChips(); drawResults();
-          } }, 'clear the search'), '.')
+          } }, t('list.clear')), '.')
       ));
       return;
     }
@@ -107,22 +108,22 @@ function buildPage(container) {
 
   render(container,
     el('div', { class: 'page-actions' },
-      canEdit() && el('a', { class: 'btn btn-primary', href: '#/recipes/new' }, '+ Add recipe'),
-      el('a', { class: 'btn btn-quiet', href: '#/cook' }, 'What can we cook?'),
+      canEdit() && el('a', { class: 'btn btn-primary', href: '#/recipes/new' }, t('list.add')),
+      el('a', { class: 'btn btn-quiet', href: '#/cook' }, t('list.cook')),
       status
     ),
     controls,
     results,
     installBox(),
-    canEdit() && el('p', { class: 'list-footer' }, el('a', { href: '#/deleted' }, 'Recently deleted'))
+    canEdit() && el('p', { class: 'list-footer' }, el('a', { href: '#/deleted' }, t('list.deletedLink')))
   );
 
   return {
     update(list, { updating = false, error = '' } = {}) {
       recipes = list;
-      status.textContent = updating ? 'Updating…' : '';
+      status.textContent = updating ? t('common.updating') : '';
       status.classList.toggle('error', Boolean(error));
-      if (error) status.textContent = `Showing the saved copy. ${error}`;
+      if (error) status.textContent = t('common.savedCopy', { error });
       drawChips();
       drawResults();
     }
@@ -136,7 +137,7 @@ export async function recipesPage({ container, isActive }) {
     page = buildPage(container);
     page.update(cached, { updating: true });
   } else {
-    render(container, el('p', { class: 'status' }, 'Loading recipes…'));
+    render(container, el('p', { class: 'status' }, t('cook.loadingRecipes')));
   }
 
   try {

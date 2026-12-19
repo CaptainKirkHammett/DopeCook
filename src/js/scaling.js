@@ -16,7 +16,10 @@ const KIND_BY_UNIT = {
   tl: 'spoon', rkl: 'spoon', // Finnish teelusikka / ruokalusikka
   pcs: 'count', pc: 'count', piece: 'count', pieces: 'count', kpl: 'count',
   clove: 'count', cloves: 'count', can: 'count', cans: 'count',
-  slice: 'count', slices: 'count', pinch: 'count', pinches: 'count', '': 'count'
+  slice: 'count', slices: 'count', pinch: 'count', pinches: 'count', '': 'count',
+  // Finnish
+  kuppi: 'spoon', ripaus: 'count', tölkki: 'count', kynsi: 'count', viipale: 'count',
+  prk: 'count', pss: 'count', nippu: 'count', litra: 'decimal', gramma: 'small'
 };
 
 export function unitKind(unit) {

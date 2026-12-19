@@ -5,7 +5,9 @@ import { normalize } from './search.js';
 // Things almost every kitchen has; they don't count as missing (can be switched off).
 export const BASICS = [
   'salt', 'pepper', 'black pepper', 'white pepper', 'water', 'oil', 'olive oil', 'vegetable oil',
-  'rapeseed oil', 'cooking oil', 'sugar'
+  'rapeseed oil', 'cooking oil', 'sugar',
+  // Finnish
+  'suola', 'pippuri', 'mustapippuri', 'valkopippuri', 'vesi', 'öljy', 'oliiviöljy', 'rypsiöljy', 'ruokaöljy', 'sokeri'
 ];
 
 /** Very small English singular form: "eggs" → "egg", "tomatoes" → "tomato", "berries" → "berry". */

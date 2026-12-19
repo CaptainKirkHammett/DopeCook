@@ -1,6 +1,8 @@
 // Shrinks a photo on the phone before upload: longest side 1280 px, correct
 // orientation, WebP (or JPEG where WebP encoding isn't supported), ~300 KB max.
 
+import { t } from './i18n.js';
+
 export const MAX_SIDE = 1280;
 const TARGET_BYTES = 300 * 1024;
 const QUALITIES = [0.82, 0.72, 0.62, 0.5];
@@ -40,7 +42,7 @@ export async function resizePhoto(file) {
   try {
     source = await decode(file);
   } catch {
-    throw new Error("Couldn't read this photo. Try taking it again or choose a JPEG.");
+    throw new Error(t('photos.unreadable'));
   }
   const { width, height } = fitWithin(source.width, source.height);
   const canvas = document.createElement('canvas');
@@ -62,7 +64,7 @@ export async function resizePhoto(file) {
     }
     if (best) return best;
   }
-  throw new Error("Couldn't process this photo on this phone.");
+  throw new Error(t('photos.unprocessable'));
 }
 
 /** URL for showing a recipe's photo; the version makes the phone fetch a new one after a change. */

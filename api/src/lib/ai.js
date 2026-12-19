@@ -17,7 +17,7 @@ export class AiError extends Error {
   }
 }
 
-const BASIC_WORDS = new Set(['salt', 'pepper', 'water', 'oil', 'sugar']);
+const BASIC_WORDS = new Set(['salt', 'pepper', 'water', 'oil', 'sugar', 'suola', 'pippuri', 'vesi', 'öljy', 'sokeri']);
 
 /** Rough overlap count, used only to pick which recipes to send when there are many. */
 function overlap(recipe, have) {
@@ -26,7 +26,7 @@ function overlap(recipe, have) {
 }
 
 /** Builds the chat messages. Recipes: [{ id, title, ingredients: [names] }]. */
-export function buildMessages(have, recipes, { ignoreBasics = true } = {}) {
+export function buildMessages(have, recipes, { ignoreBasics = true, lang = 'en' } = {}) {
   const chosen = recipes.length > MAX_RECIPES_IN_PROMPT
     ? [...recipes].sort((a, b) => overlap(b, have) - overlap(a, have)).slice(0, MAX_RECIPES_IN_PROMPT)
     : recipes;
@@ -39,7 +39,10 @@ export function buildMessages(have, recipes, { ignoreBasics = true } = {}) {
     '{"familyMatches":[{"recipeId":123,"reason":"short reason"}],"newIdeas":[{"title":"...","ingredients":["..."],"method":"2-3 short sentences"}]}',
     'familyMatches: up to 5 recipes from the family list that fit best what they have (use the numeric id from the list). Empty if none fit.',
     'newIdeas: up to 3 simple dishes that mainly use what they have; assume salt, pepper, oil and water are available.',
-    'Keep it short and practical. English only.'
+    'Keep it short and practical.',
+    lang === 'fi'
+      ? 'Write reasons, titles, ingredients and methods in Finnish (suomeksi).'
+      : 'Write everything in English.'
   ].join('\n');
   const user = [
     `Ingredients we have: ${have.join(', ')}`,

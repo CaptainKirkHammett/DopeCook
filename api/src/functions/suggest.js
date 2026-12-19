@@ -41,7 +41,7 @@ app.http('aiSuggest', {
         id: r.RecipeId, title: r.Title, ingredients: String(r.Names || '').split('|').filter(Boolean)
       }));
 
-      const messages = buildMessages(have, recipes, { ignoreBasics: body?.ignoreBasics !== false });
+      const messages = buildMessages(have, recipes, { ignoreBasics: body?.ignoreBasics !== false, lang: body?.lang === 'fi' ? 'fi' : 'en' });
       // Count the call before making it, so failures still count against the cap.
       await query('INSERT INTO dbo.AiUsage DEFAULT VALUES;');
       const { content, usage } = await callChat(messages, config);

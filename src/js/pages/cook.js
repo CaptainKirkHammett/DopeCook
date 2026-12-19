@@ -9,6 +9,7 @@ import { copyLines } from '../clipboard.js';
 import { toast } from '../toast.js';
 import { canEdit, isAiEnabled } from '../session.js';
 import { normalize, isToTry } from '../search.js';
+import { t, currentLang } from '../i18n.js';
 
 /**
  * Suggestions for the "what do you have" box: ingredient names from the server (most used first),
@@ -29,7 +30,7 @@ export function suggestionNames(known, recipes) {
 
 function progress(have, total) {
   const pct = Math.round((have / total) * 100);
-  return el('div', { class: 'match-bar', role: 'img', 'aria-label': `${have} of ${total} ingredients` },
+  return el('div', { class: 'match-bar', role: 'img', 'aria-label': t('cook.matchLabel', { have, total }) },
     el('span', { class: `match-fill${have === total ? ' full' : ''}`, 'data-pct': String(pct) }));
 }
 
@@ -41,20 +42,20 @@ function matchCard(m, selected, onToggle) {
   const pick = missing.length > 0 && el('label', { class: 'pick' },
     el('input', {
       type: 'checkbox', checked: selected.has(recipe.RecipeId),
-      'aria-label': `Add missing ingredients of ${recipe.Title} to the shopping list`,
+      'aria-label': t('cook.pickLabel', { title: recipe.Title }),
       onchange: (e) => onToggle(recipe.RecipeId, e.target.checked, e.target.closest('.match-card'))
     }),
-    el('span', { class: 'small' }, 'Shopping list'));
+    el('span', { class: 'small' }, t('cook.shoppingList')));
   return el('li', { class: `match-card${selected.has(recipe.RecipeId) ? ' picked' : ''}` },
     el('a', { href: `#/recipes/${recipe.RecipeId}` },
       el('div', { class: 'match-head' },
-        el('h3', {}, recipe.Title, isToTry(recipe) && el('span', { class: 'to-try-badge' }, 'To try')),
+        el('h3', {}, recipe.Title, isToTry(recipe) && el('span', { class: 'to-try-badge' }, t('badge.toTry'))),
         el('span', { class: 'match-count' }, `${have}/${total}`)
       ),
       bar,
       el('p', { class: 'small' }, missing.length
-        ? el('span', {}, el('span', { class: 'muted' }, 'Missing: '), missing.join(', '))
-        : el('span', { class: 'ok-text' }, 'You have everything!'))
+        ? el('span', {}, el('span', { class: 'muted' }, t('cook.missing')), missing.join(', '))
+        : el('span', { class: 'ok-text' }, t('cook.everything')))
     ),
     pick
   );
@@ -65,7 +66,7 @@ function saveIdeaAsDraft(idea) {
   try {
     sessionStorage.setItem('dc:draft', JSON.stringify({
       title: idea.title,
-      description: 'Idea from "What can we cook?" — check amounts before saving.',
+      description: t('edit.draftDescription'),
       ingredients: idea.ingredients.map((name) => ({ name })),
       steps: idea.method ? [idea.method] : []
     }));
@@ -75,47 +76,47 @@ function saveIdeaAsDraft(idea) {
 
 function aiSection(getHave, getIgnoreBasics, recipes) {
   const box = el('div', { class: 'ai-results', 'aria-live': 'polite' });
-  const button = el('button', { type: 'button', class: 'btn btn-primary' }, '✨ Ask AI for ideas');
+  const button = el('button', { type: 'button', class: 'btn btn-primary' }, t('cook.askAi'));
   const titleOf = (id) => recipes().find((r) => r.RecipeId === id)?.Title;
 
   button.addEventListener('click', async () => {
     const have = getHave();
     if (!have.length) {
-      render(box, el('p', { class: 'muted small' }, 'Add a few ingredients first.'));
+      render(box, el('p', { class: 'muted small' }, t('cook.addFirst')));
       return;
     }
     button.disabled = true;
-    render(box, el('p', { class: 'muted' }, 'Thinking…'));
+    render(box, el('p', { class: 'muted' }, t('cook.thinking')));
     try {
-      const res = await api('suggest', { method: 'POST', body: { have, ignoreBasics: getIgnoreBasics() } });
+      const res = await api('suggest', { method: 'POST', body: { have, ignoreBasics: getIgnoreBasics(), lang: currentLang() } });
       const family = res.familyMatches.filter((f) => titleOf(f.recipeId) || f.title);
       render(box,
-        family.length > 0 && el('h3', {}, 'From your recipe book'),
+        family.length > 0 && el('h3', {}, t('cook.fromBook')),
         family.length > 0 && el('ul', { class: 'ai-list' }, family.map((f) => el('li', {},
           el('a', { href: `#/recipes/${f.recipeId}` }, titleOf(f.recipeId) || f.title),
           f.reason && el('span', { class: 'muted small' }, ` — ${f.reason}`)))),
-        res.newIdeas.length > 0 && el('h3', {}, 'New ideas'),
+        res.newIdeas.length > 0 && el('h3', {}, t('cook.newIdeas')),
         ...res.newIdeas.map((idea) => el('article', { class: 'idea' },
           el('h4', {}, idea.title),
-          el('p', { class: 'small' }, el('span', { class: 'muted' }, 'Uses: '), idea.ingredients.join(', ')),
+          el('p', { class: 'small' }, el('span', { class: 'muted' }, t('cook.uses')), idea.ingredients.join(', ')),
           idea.method && el('p', { class: 'small' }, idea.method),
           canEdit() && el('button', { type: 'button', class: 'btn btn-quiet btn-compact', onclick: () => saveIdeaAsDraft(idea) },
-            'Save as new recipe')
+            t('cook.saveIdea'))
         )),
-        !family.length && !res.newIdeas.length && el('p', { class: 'muted' }, 'No ideas this time. Try adding more ingredients.'),
-        typeof res.remainingToday === 'number' && el('p', { class: 'muted small' }, `${res.remainingToday} AI requests left today.`)
+        !family.length && !res.newIdeas.length && el('p', { class: 'muted' }, t('cook.noIdeas')),
+        typeof res.remainingToday === 'number' && el('p', { class: 'muted small' }, t('cook.remaining', { n: res.remainingToday }))
       );
     } catch (err) {
       if (err.status === 401) return;
       render(box, el('p', { class: 'status error' }, err.message),
-        el('p', { class: 'muted small' }, 'The matches above work without AI.'));
+        el('p', { class: 'muted small' }, t('cook.worksWithoutAi')));
     } finally {
       button.disabled = false;
     }
   });
 
   return el('section', { class: 'ai-section' },
-    el('p', { class: 'muted small' }, 'Want more ideas? AI can rank your recipes and suggest new dishes from what you have.'),
+    el('p', { class: 'muted small' }, t('cook.aiIntro')),
     button,
     box
   );
@@ -130,9 +131,9 @@ export async function cookPage({ container, isActive }) {
 
   const input = el('input', {
     id: 'have-input', type: 'text', list: 'have-suggestions', autocomplete: 'off', enterkeyhint: 'done',
-    placeholder: 'e.g. eggs, milk, potatoes', 'aria-label': 'Add an ingredient you have'
+    placeholder: t('cook.placeholder'), 'aria-label': t('cook.inputLabel')
   });
-  const chips = el('ul', { class: 'have-chips', 'aria-label': 'Ingredients you have' });
+  const chips = el('ul', { class: 'have-chips', 'aria-label': t('cook.chipsLabel') });
   const results = el('div', { class: 'match-results' });
   const basicsBox = el('input', { id: 'ignore-basics', type: 'checkbox', checked: ignoreBasics });
 
@@ -146,7 +147,7 @@ export async function cookPage({ container, isActive }) {
     const items = shoppingList(lastMatches, [...selected]);
     copyBar.hidden = selected.size === 0;
     const n = selected.size;
-    copyButton.textContent = `📋 Copy ${items.length} missing ingredient${items.length === 1 ? '' : 's'} (${n} recipe${n === 1 ? '' : 's'})`;
+    copyButton.textContent = t('cook.copy', { items: items.length, recipes: n });
     copyButton.disabled = items.length === 0;
   }
 
@@ -155,8 +156,8 @@ export async function cookPage({ container, isActive }) {
     if (!items.length) return;
     const ok = await copyLines(items);
     toast(ok
-      ? `Copied ${items.length} item${items.length === 1 ? '' : 's'}. In a Google Keep checklist, long-press → Paste (not the keyboard's paste button).`
-      : "Couldn't copy on this phone. Long-press to copy the list below.", { timeoutMs: 9000 });
+      ? t('cook.copied', { n: items.length })
+      : t('cook.copyFailed'), { timeoutMs: 9000 });
     if (!ok) render(copyBar, copyButton, el('pre', { class: 'copy-fallback' }, items.join('\n')));
   });
 
@@ -181,7 +182,7 @@ export async function cookPage({ container, isActive }) {
     drawSuggestions();
     render(chips, ...have.map((h) => el('li', { class: 'have-chip' },
       el('span', {}, h),
-      el('button', { type: 'button', 'aria-label': `Remove ${h}`, onclick: () => {
+      el('button', { type: 'button', 'aria-label': t('cook.removeChip', { name: h }), onclick: () => {
         have = have.filter((x) => x !== h); save(); draw();
       } }, '✕')
     )));
@@ -189,11 +190,11 @@ export async function cookPage({ container, isActive }) {
       lastMatches = [];
       selected.clear();
       updateCopyBar();
-      render(results, el('p', { class: 'muted' }, 'Add what you have at home, and recipes you can make will show up here.'));
+      render(results, el('p', { class: 'muted' }, t('cook.startHint')));
       return;
     }
     if (!recipes.length) {
-      render(results, el('p', { class: 'muted' }, 'Loading recipes…'));
+      render(results, el('p', { class: 'muted' }, t('cook.loadingRecipes')));
       return;
     }
     const matches = matchRecipes(recipes, have, { ignoreBasics });
@@ -210,12 +211,12 @@ export async function cookPage({ container, isActive }) {
       updateCopyBar();
     };
     const hint = matches.some((m) => m.missing.length) && !selected.size
-      ? el('p', { class: 'muted small' }, 'Tick "Shopping list" on recipes to copy what you need to buy.')
+      ? el('p', { class: 'muted small' }, t('cook.pickHint'))
       : null;
     render(results,
       matches.length
         ? el('ul', { class: 'match-list' }, matches.map((m) => matchCard(m, selected, toggle)))
-        : el('p', { class: 'muted' }, 'None of your recipes use these yet.'),
+        : el('p', { class: 'muted' }, t('cook.noneUse')),
       hint
     );
     updateCopyBar();
@@ -231,20 +232,20 @@ export async function cookPage({ container, isActive }) {
   basicsBox.addEventListener('change', () => { ignoreBasics = basicsBox.checked; setPref('ignoreBasics', ignoreBasics); draw(); });
 
   render(container, el('section', { class: 'card cook' },
-    el('p', { class: 'back' }, el('a', { href: '#/' }, '← All recipes')),
-    el('h2', {}, 'What can we cook?'),
-    el('label', { for: 'have-input' }, 'What do you have?'),
+    el('p', { class: 'back' }, el('a', { href: '#/' }, t('nav.allRecipes'))),
+    el('h2', {}, t('cook.title')),
+    el('label', { for: 'have-input' }, t('cook.have')),
     el('div', { class: 'have-row' },
       input,
-      el('button', { type: 'button', class: 'btn btn-primary btn-compact', onclick: addFromInput }, 'Add')
+      el('button', { type: 'button', class: 'btn btn-primary btn-compact', onclick: addFromInput }, t('cook.add'))
     ),
     suggestions,
     chips,
     el('div', { class: 'cook-options' },
-      el('label', { class: 'check' }, basicsBox, " Don't count basics (salt, pepper, oil, water, sugar)"),
-      el('button', { type: 'button', class: 'link-button small', onclick: () => { have = []; save(); draw(); } }, 'Clear all')
+      el('label', { class: 'check' }, basicsBox, t('cook.basics')),
+      el('button', { type: 'button', class: 'link-button small', onclick: () => { have = []; save(); draw(); } }, t('cook.clearAll'))
     ),
-    el('h3', {}, 'You can make'),
+    el('h3', {}, t('cook.canMake')),
     results,
     copyBar,
     isAiEnabled() && aiSection(() => have, () => ignoreBasics, () => recipes)

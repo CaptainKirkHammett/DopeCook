@@ -5,9 +5,8 @@ import { readCache, writeCache, removeCache, keys, getPref, setPref } from '../c
 import { parseQuantity, formatQuantity } from '../quantity.js';
 import { resizePhoto, photoItemUrl, planPhotoChanges, MAX_PHOTOS } from '../photo.js';
 import { toast } from '../toast.js';
+import { t, unitChoices, categoryChoices, localNumber } from '../i18n.js';
 
-export const UNITS = ['g', 'kg', 'ml', 'dl', 'l', 'tsp', 'tbsp', 'cup', 'pcs', 'pinch', 'can', 'clove', 'slice'];
-export const CATEGORIES = ['Main', 'Soup', 'Salad', 'Side', 'Baking', 'Dessert', 'Breakfast', 'Snack', 'Drink'];
 
 // Ingredient names used before (from /api/ingredients), for autofill.
 let knownIngredients = [];
@@ -51,7 +50,7 @@ function toState(r) {
   return {
     title: r.Title || '',
     description: r.Description || '',
-    baseServings: formatQuantity(r.BaseServings),
+    baseServings: localNumber(formatQuantity(r.BaseServings)),
     prepMinutes: r.PrepMinutes ?? '',
     cookMinutes: r.CookMinutes ?? '',
     category: r.Category || '',
@@ -60,7 +59,7 @@ function toState(r) {
     tried: !(r.Tried === false || r.Tried === 0),
     ingredients: r.ingredients.length
       ? r.ingredients.map((i) => ({
-        quantity: formatQuantity(i.Quantity), unit: i.Unit || '', name: i.Name, note: i.Note || '', scales: i.Scales
+        quantity: localNumber(formatQuantity(i.Quantity)), unit: i.Unit || '', name: i.Name, note: i.Note || '', scales: i.Scales
       }))
       : [emptyIngredient()],
     steps: r.steps.length ? [...r.steps] : [''],
@@ -92,7 +91,7 @@ function photoField(state, onDirty) {
     const chosen = files.slice(0, room);
     let failed = 0;
     for (const [n, file] of chosen.entries()) {
-      status.textContent = chosen.length > 1 ? `Preparing photo ${n + 1} of ${chosen.length}…` : 'Preparing photo…';
+      status.textContent = chosen.length > 1 ? t('photos.preparingN', { i: n + 1, n: chosen.length }) : t('photos.preparing');
       try {
         const blob = await resizePhoto(file);
         const item = { key: `n${++newPhotoCounter}`, blob, preview: URL.createObjectURL(blob) };
@@ -104,9 +103,9 @@ function photoField(state, onDirty) {
       }
     }
     const parts = [];
-    if (chosen.length - failed) parts.push(`${chosen.length - failed} added. They're uploaded when you save.`);
-    if (failed) parts.push(`${failed} couldn't be read.`);
-    if (files.length > chosen.length) parts.push(`Only ${MAX_PHOTOS} photos per recipe.`);
+    if (chosen.length - failed) parts.push(t('photos.added', { n: chosen.length - failed }));
+    if (failed) parts.push(t('photos.failed', { n: failed }));
+    if (files.length > chosen.length) parts.push(t('photos.limit', { n: MAX_PHOTOS }));
     status.textContent = parts.join(' ');
     onDirty();
   });
@@ -138,12 +137,12 @@ function photoField(state, onDirty) {
         ? el('ul', { class: 'photo-grid' }, ps.items.map((item, i) => {
           const isCover = item.key === ps.coverKey;
           return el('li', { class: `photo-tile${isCover ? ' is-cover' : ''}` },
-            el('img', { src: item.preview || item.url, alt: `Photo ${i + 1}${isCover ? ' (cover)' : ''}` }),
-            isCover && el('span', { class: 'cover-badge' }, 'Cover'),
+            el('img', { src: item.preview || item.url, alt: t(isCover ? 'photos.altCover' : 'photos.alt', { i: i + 1 }) }),
+            isCover && el('span', { class: 'cover-badge' }, t('photos.cover')),
             el('div', { class: 'tile-buttons' },
-              el('button', { type: 'button', class: 'btn btn-small btn-star', 'aria-label': `Make photo ${i + 1} the cover`,
+              el('button', { type: 'button', class: 'btn btn-small btn-star', 'aria-label': t('photos.makeCover', { i: i + 1 }),
                 'aria-pressed': String(isCover), onclick: () => makeCover(item) }, '★'),
-              el('button', { type: 'button', class: 'btn btn-small', 'aria-label': `Remove photo ${i + 1}`,
+              el('button', { type: 'button', class: 'btn btn-small', 'aria-label': t('photos.remove', { i: i + 1 }),
                 onclick: () => remove(item) }, '✕')
             )
           );
@@ -152,10 +151,10 @@ function photoField(state, onDirty) {
       el('div', { class: 'photo-buttons' },
         !full && el('label', { for: 'f-photo', class: 'btn btn-quiet', role: 'button', tabindex: '0',
           onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fileInput.click(); } } },
-          ps.items.length ? 'Add more photos' : 'Take or choose photos'),
+          ps.items.length ? t('photos.addMore') : t('photos.take')),
         el('span', { class: 'muted small' }, `${ps.items.length} / ${MAX_PHOTOS}`)
       ),
-      ps.items.length > 1 && el('p', { class: 'muted small' }, 'Tap ★ to choose the cover photo shown in the recipe list.'),
+      ps.items.length > 1 && el('p', { class: 'muted small' }, t('photos.coverHint')),
       status,
       fileInput
     );
@@ -173,7 +172,7 @@ async function savePhotos(recipeId, ps, message) {
   }
   const newIds = new Map();
   for (const [n, item] of plan.uploads.entries()) {
-    message.textContent = plan.uploads.length > 1 ? `Uploading photo ${n + 1} of ${plan.uploads.length}…` : 'Uploading photo…';
+    message.textContent = plan.uploads.length > 1 ? t('edit.uploadingN', { i: n + 1, n: plan.uploads.length }) : t('edit.uploading');
     try {
       const { photo } = await api(`recipes/${recipeId}/photos`, { method: 'POST', body: item.blob });
       newIds.set(item.key, photo.PhotoId);
@@ -196,9 +195,9 @@ function triedField(state, onDirty) {
     return el('label', { class: 'radio' }, input, ` ${label}`);
   };
   return el('fieldset', { class: 'tried-field' },
-    el('legend', {}, 'Status'),
-    option(true, "We've cooked it"),
-    option(false, '🧪 New — to try')
+    el('legend', {}, t('edit.status')),
+    option(true, t('edit.cooked')),
+    option(false, t('edit.toTry'))
   );
 }
 
@@ -226,23 +225,23 @@ function buildForm(container, { id, state, onDirty }) {
     bind(el('input', { id: `f-${key}`, type: 'text', value: state[key], ...attrs }), (v) => { state[key] = v; });
 
   const rowButtons = (list, index, rerender) => el('div', { class: 'row-buttons' },
-    el('button', { type: 'button', class: 'btn btn-quiet btn-small', 'aria-label': 'Move up', disabled: index === 0,
+    el('button', { type: 'button', class: 'btn btn-quiet btn-small', 'aria-label': t('edit.moveUp'), disabled: index === 0,
       onclick: () => { move(list, index, -1); rerender(); onDirty(); } }, '↑'),
-    el('button', { type: 'button', class: 'btn btn-quiet btn-small', 'aria-label': 'Move down', disabled: index === list.length - 1,
+    el('button', { type: 'button', class: 'btn btn-quiet btn-small', 'aria-label': t('edit.moveDown'), disabled: index === list.length - 1,
       onclick: () => { move(list, index, 1); rerender(); onDirty(); } }, '↓'),
-    el('button', { type: 'button', class: 'btn btn-quiet btn-small', 'aria-label': 'Remove',
+    el('button', { type: 'button', class: 'btn btn-quiet btn-small', 'aria-label': t('edit.remove'),
       onclick: () => { list.splice(index, 1); rerender(); onDirty(); } }, '✕')
   );
 
   function renderIngredients() {
     render(ingredientsBox, ...state.ingredients.map((ing, i) => el('div', { class: 'ingredient-row' },
-      bind(el('input', { type: 'text', inputmode: 'decimal', value: ing.quantity, placeholder: 'Amount',
-        'aria-label': `Amount, ingredient ${i + 1}`, class: 'qty' }), (v) => { ing.quantity = v; }),
-      bind(el('input', { type: 'text', list: 'units', value: ing.unit, placeholder: 'Unit',
-        'aria-label': `Unit, ingredient ${i + 1}`, class: 'unit' }), (v) => { ing.unit = v; }),
+      bind(el('input', { type: 'text', inputmode: 'decimal', value: ing.quantity, placeholder: t('edit.amount'),
+        'aria-label': t('edit.amountLabel', { i: i + 1 }), class: 'qty' }), (v) => { ing.quantity = v; }),
+      bind(el('input', { type: 'text', list: 'units', value: ing.unit, placeholder: t('edit.unit'),
+        'aria-label': t('edit.unitLabel', { i: i + 1 }), class: 'unit' }), (v) => { ing.unit = v; }),
       (() => {
-        const nameInput = bind(el('input', { type: 'text', value: ing.name, placeholder: 'Ingredient',
-          list: 'ingredient-names', autocomplete: 'off', 'aria-label': `Ingredient ${i + 1}`, class: 'name' }),
+        const nameInput = bind(el('input', { type: 'text', value: ing.name, placeholder: t('edit.ingredient'),
+          list: 'ingredient-names', autocomplete: 'off', 'aria-label': t('edit.ingredientLabel', { i: i + 1 }), class: 'name' }),
           (v) => { ing.name = v; });
         // Picking a known ingredient fills in its usual unit, if the unit is still empty.
         nameInput.addEventListener('change', () => {
@@ -255,11 +254,11 @@ function buildForm(container, { id, state, onDirty }) {
         });
         return nameInput;
       })(),
-      bind(el('input', { type: 'text', value: ing.note, placeholder: 'Note (optional)',
-        'aria-label': `Note, ingredient ${i + 1}`, class: 'note' }), (v) => { ing.note = v; }),
+      bind(el('input', { type: 'text', value: ing.note, placeholder: t('edit.note'),
+        'aria-label': t('edit.noteLabel', { i: i + 1 }), class: 'note' }), (v) => { ing.note = v; }),
       el('label', { class: 'check' },
         bind(el('input', { type: 'checkbox', checked: ing.scales }), (v) => { ing.scales = v; }),
-        ' Scales'),
+        t('edit.scales')),
       rowButtons(state.ingredients, i, renderIngredients)
     )));
   }
@@ -268,7 +267,7 @@ function buildForm(container, { id, state, onDirty }) {
     render(stepsBox, ...state.steps.map((step, i) => el('div', { class: 'step-row' },
       el('span', { class: 'step-number', 'aria-hidden': 'true' }, `${i + 1}.`),
       (() => {
-        const ta = bind(el('textarea', { rows: 2, 'aria-label': `Step ${i + 1}` }), (v) => { state.steps[i] = v; });
+        const ta = bind(el('textarea', { rows: 2, 'aria-label': t('edit.stepLabel', { i: i + 1 }) }), (v) => { state.steps[i] = v; });
         ta.value = step;
         return ta;
       })(),
@@ -279,7 +278,7 @@ function buildForm(container, { id, state, onDirty }) {
   const description = bind(el('textarea', { id: 'f-description', rows: 2 }), (v) => { state.description = v; });
   description.value = state.description;
 
-  const saveButton = el('button', { type: 'submit', class: 'btn btn-primary' }, isNew ? 'Save recipe' : 'Save changes');
+  const saveButton = el('button', { type: 'submit', class: 'btn btn-primary' }, isNew ? t('edit.save') : t('edit.saveChanges'));
 
   const form = el('form', { class: 'card stack', novalidate: true, onsubmit: async (event) => {
     event.preventDefault();
@@ -291,7 +290,7 @@ function buildForm(container, { id, state, onDirty }) {
       .filter((i) => i.name.trim())
       .map((i) => {
         const q = parseQuantity(i.quantity);
-        if (Number.isNaN(q)) problems.push(`Amount "${i.quantity}" for ${i.name} isn't a number (try 1,5 or 1/2)`);
+        if (Number.isNaN(q)) problems.push(t('edit.badAmount', { amount: i.quantity, name: i.name }));
         return { quantity: Number.isNaN(q) ? null : q, unit: i.unit, name: i.name, note: i.note, scales: i.scales };
       });
     const servings = parseQuantity(state.baseServings);
@@ -318,7 +317,7 @@ function buildForm(container, { id, state, onDirty }) {
       const problems = await savePhotos(result.recipeId, state.photos, message);
       if (problems.some((p) => p.status === 401)) return;
       if (problems.length) {
-        toast(`Recipe saved, but ${problems.length} photo change${problems.length > 1 ? 's' : ''} failed: ${problems[0].message}`);
+        toast(t('edit.photoFailed', { n: problems.length, error: problems[0].message }));
       }
       removeCache(keys.list);
       removeCache(keys.recipe(result.recipeId));
@@ -331,39 +330,39 @@ function buildForm(container, { id, state, onDirty }) {
       saveButton.disabled = false;
     }
   } },
-    el('p', { class: 'back' }, el('a', { href: isNew ? '#/' : `#/recipes/${id}` }, '← Cancel')),
-    el('h2', {}, isNew ? 'New recipe' : 'Edit recipe'),
-    field('f-title', 'Title', textInput('title', { required: true, maxlength: 200 })),
-    field('f-description', 'Short description (optional)', description),
+    el('p', { class: 'back' }, el('a', { href: isNew ? '#/' : `#/recipes/${id}` }, t('nav.cancel'))),
+    el('h2', {}, isNew ? t('edit.new') : t('edit.edit')),
+    field('f-title', t('edit.title'), textInput('title', { required: true, maxlength: 200 })),
+    field('f-description', t('edit.description'), description),
     el('div', { class: 'field-row' },
-      field('f-baseServings', 'Servings', textInput('baseServings', { inputmode: 'decimal' })),
-      field('f-prepMinutes', 'Prep (min)', textInput('prepMinutes', { inputmode: 'numeric' })),
-      field('f-cookMinutes', 'Cook (min)', textInput('cookMinutes', { inputmode: 'numeric' }))
+      field('f-baseServings', t('edit.servings'), textInput('baseServings', { inputmode: 'decimal' })),
+      field('f-prepMinutes', t('edit.prep'), textInput('prepMinutes', { inputmode: 'numeric' })),
+      field('f-cookMinutes', t('edit.cook'), textInput('cookMinutes', { inputmode: 'numeric' }))
     ),
     el('div', { class: 'field-row' },
-      field('f-category', 'Category', textInput('category', { list: 'categories' })),
-      field('f-addedBy', 'Added by', textInput('addedBy', { autocomplete: 'name' }))
+      field('f-category', t('edit.category'), textInput('category', { list: 'categories' })),
+      field('f-addedBy', t('edit.addedBy'), textInput('addedBy', { autocomplete: 'name' }))
     ),
-    field('f-tags', 'Tags (comma separated)', textInput('tags')),
+    field('f-tags', t('edit.tags'), textInput('tags')),
     triedField(state, onDirty),
-    el('h3', {}, 'Photos'),
+    el('h3', {}, t('edit.photos')),
     photoField(state, onDirty),
-    el('h3', {}, 'Ingredients'),
-    el('p', { class: 'muted small' }, 'Leave the amount empty for things like "salt to taste". Untick "Scales" for amounts that shouldn\'t change with servings.'),
+    el('h3', {}, t('edit.ingredients')),
+    el('p', { class: 'muted small' }, t('edit.ingredientsHint')),
     ingredientsBox,
     el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => {
       state.ingredients.push(emptyIngredient()); renderIngredients(); onDirty();
-    } }, '+ Add ingredient'),
-    el('h3', {}, 'Steps'),
+    } }, t('edit.addIngredient')),
+    el('h3', {}, t('edit.steps')),
     stepsBox,
     el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => {
       state.steps.push(''); renderSteps(); onDirty();
-    } }, '+ Add step'),
+    } }, t('edit.addStep')),
     message,
     saveButton,
-    el('datalist', { id: 'units' }, UNITS.map((u) => el('option', { value: u }))),
+    el('datalist', { id: 'units' }, unitChoices().map((u) => el('option', { value: u }))),
     el('datalist', { id: 'ingredient-names' }, ingredientOptions()),
-    el('datalist', { id: 'categories' }, CATEGORIES.map((c) => el('option', { value: c })))
+    el('datalist', { id: 'categories' }, categoryChoices().map((c) => el('option', { value: c })))
   );
 
   renderIngredients();
@@ -403,7 +402,7 @@ export async function editPage({ container, isActive, id }) {
   const onDirty = () => { dirty = true; };
   const cached = readCache(keys.recipe(id));
   if (cached) buildForm(container, { id, state: toState(cached), onDirty });
-  else render(container, el('p', { class: 'status' }, 'Loading recipe…'));
+  else render(container, el('p', { class: 'status' }, t('recipe.loading')));
 
   try {
     const { recipe } = await api(`recipes/${id}`, { quiet: Boolean(cached) });

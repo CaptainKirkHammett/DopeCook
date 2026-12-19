@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="fi">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -18,12 +18,13 @@
   <header class="site-header">
     <a class="brand" href="#/">
       <h1>Dope Cook</h1>
-      <p class="tagline">Recipe lab</p>
+      <p class="tagline">Reseptilabra</p>
     </a>
-    <span id="view-only" class="view-badge" hidden>View only</span>
-    <button type="button" id="logout" class="btn btn-quiet" hidden>Log out</button>
+    <button type="button" id="lang-switch" class="btn btn-quiet lang-switch" lang="en" aria-label="In English">EN</button>
+    <button type="button" id="logout" class="btn btn-quiet" hidden>Kirjaudu ulos</button>
+    <span id="view-only" class="view-badge" hidden>Vain luku</span>
   </header>
-  <p id="waking" class="waking" role="status" hidden>Waking up the recipe book…</p>
+  <p id="waking" class="waking" role="status" hidden>Herätellään reseptikirjaa…</p>
   <main id="app"></main>
 </body>
 </html>

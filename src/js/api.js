@@ -1,4 +1,5 @@
 import { clearRecipeCache } from './cache.js';
+import { t } from './i18n.js';
 
 // Fetch wrapper: JSON in/out, redirects to login on 401,
 // and shows a "waking up" message when the database is slow to respond.
@@ -56,7 +57,7 @@ export async function api(path, { method = 'GET', body, redirectOn401 = true, qu
         body: body === undefined ? undefined : (isBlob ? body : JSON.stringify(body))
       });
     } catch {
-      throw new ApiError(0, navigator.onLine === false ? "You're offline." : "Can't reach the recipe book right now.");
+      throw new ApiError(0, navigator.onLine === false ? t('err.offline') : t('err.unreachable'));
     }
     let data = null;
     try { data = await res.json(); } catch { /* no JSON body */ }
@@ -66,7 +67,9 @@ export async function api(path, { method = 'GET', body, redirectOn401 = true, qu
       location.hash = '#/login';
     }
     if (!res.ok) {
-      throw new ApiError(res.status, data?.error || `Request failed (${res.status})`);
+      // Common errors in the interface language; others keep the server's (English) message.
+      const known = { 403: 'err.readOnly', 404: 'err.notFound', 500: 'err.generic', 503: 'err.waking' }[res.status];
+      throw new ApiError(res.status, known && res.status !== 404 ? t(known) : (data?.error || t('err.generic')));
     }
     return data;
   } finally {

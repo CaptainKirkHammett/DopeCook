@@ -13,6 +13,7 @@ import { releaseScreen } from './wakelock.js';
 import { closeLightbox } from './lightbox.js';
 import { canEdit, setRole, onRoleChange, setAiEnabled } from './session.js';
 import { cookPage } from './pages/cook.js';
+import { t, currentLang, setLang, onLangChange } from './i18n.js';
 import { registerServiceWorker, clearPhotoCache } from './pwa.js';
 import { loginPage } from './pages/login.js';
 import { recipesPage } from './pages/recipes.js';
@@ -23,6 +24,25 @@ import { deletedPage } from './pages/deleted.js';
 const container = document.getElementById('app');
 const logoutButton = document.getElementById('logout');
 const viewBadge = document.getElementById('view-only');
+const langButton = document.getElementById('lang-switch');
+
+/** Texts that live in index.html, in the current language. */
+function applyChrome() {
+  document.documentElement.lang = currentLang();
+  document.querySelector('.tagline').textContent = t('app.tagline');
+  logoutButton.textContent = t('nav.logout');
+  viewBadge.textContent = t('nav.viewOnly');
+  document.getElementById('waking').textContent = t('nav.waking');
+  const other = currentLang() === 'fi' ? 'en' : 'fi';
+  langButton.textContent = other.toUpperCase();
+  langButton.setAttribute('lang', other);
+  langButton.setAttribute('aria-label', t('lang.switchLabel'));
+  langButton.title = t('lang.switch');
+}
+
+langButton.addEventListener('click', () => setLang(currentLang() === 'fi' ? 'en' : 'fi'));
+onLangChange(() => { applyChrome(); route(); });
+applyChrome();
 
 // Each navigation gets a number; pages use isActive() so a slow response
 // from an old page never overwrites the page you've moved on to.
@@ -53,8 +73,8 @@ async function route() {
   if (match) return editPage({ ...ctx, id: Number(match[1]) });
 
   render(container, el('section', { class: 'card' },
-    el('h2', {}, 'Not found'),
-    el('p', {}, el('a', { href: '#/' }, 'Back to recipes'))
+    el('h2', {}, t('common.notFound')),
+    el('p', {}, el('a', { href: '#/' }, t('common.backToRecipes')))
   ));
 }
 

@@ -2,6 +2,7 @@ import { api, ApiError } from '../api.js';
 import { el, render } from '../dom.js';
 import { setRole, setAiEnabled } from '../session.js';
 import { preloadIngredients } from '../cache.js';
+import { t } from '../i18n.js';
 
 export function loginPage(container) {
   const input = el('input', {
@@ -9,7 +10,7 @@ export function loginPage(container) {
     autocomplete: 'current-password', autofocus: true
   });
   const message = el('p', { class: 'status', 'aria-live': 'polite' });
-  const button = el('button', { type: 'submit', class: 'btn btn-primary' }, 'Open the recipe book');
+  const button = el('button', { type: 'submit', class: 'btn btn-primary' }, t('login.submit'));
 
   const form = el('form', { class: 'card stack', onsubmit: async (event) => {
     event.preventDefault();
@@ -24,15 +25,17 @@ export function loginPage(container) {
       input.value = '';
       location.hash = '#/';
     } catch (err) {
-      message.textContent = err instanceof ApiError ? err.message : 'Could not reach the server';
+      message.textContent = err.status === 401 ? t('login.wrong')
+        : err.status === 429 ? t('login.tooMany')
+          : err instanceof ApiError ? err.message : t('login.unreachable');
       message.classList.add('error');
       input.select();
     } finally {
       button.disabled = false;
     }
   } },
-    el('h2', {}, 'Welcome'),
-    el('label', { for: 'password' }, 'Family password'),
+    el('h2', {}, t('login.welcome')),
+    el('label', { for: 'password' }, t('login.password')),
     input,
     button,
     message

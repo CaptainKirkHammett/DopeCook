@@ -27,6 +27,8 @@ function setup({ responses }) {
   g.location = dom.window.location;
   g.localStorage = dom.window.localStorage;
   g.sessionStorage = dom.window.sessionStorage;
+  // These tests read English text; Finnish (the default) is covered in i18n.test.js.
+  dom.window.localStorage.setItem('dc:pref:lang', JSON.stringify('en'));
   g.Node = dom.window.Node;
   g.confirm = () => true;
   dom.window.scrollTo = () => {};

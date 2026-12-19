@@ -2,7 +2,7 @@
 
 A private, mobile-first recipe book for one family. Anyone in the family can add recipes, scale them to any number of servings, attach a photo of the dish, and ask an AI what to cook from the ingredients at home.
 
-Language: English only.
+Language: Finnish (default) and English, switchable per phone (EN/FI button). Interface text, units (tl/rkl/kpl ↔ tsp/tbsp/pcs) and decimal commas follow the language; recipe content stays as written.
 
 ---
 
