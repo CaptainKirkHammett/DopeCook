@@ -1,45 +1,92 @@
-// Dish photos from Wikipedia (free, no key). Looks a dish up by its authentic name and returns
-// the article's main *free-licensed* image (PageImages' default), for the AI idea cards.
-// Wikimedia asks API users to send a descriptive User-Agent.
+// Dish photos from Wikipedia (free, no key) for the AI idea cards.
+// Dishes are spelled many ways ("Mapo Doufu" / "Mapo tofu" / "Ma po tofu"), so each idea gets a
+// list of name variants: all exact titles for all ideas are checked in ONE request (Wikipedia
+// follows redirects), then a search runs only for ideas still without a photo.
+// Only free-licensed images (PageImages' default). Wikimedia asks for a descriptive User-Agent.
 
 const API = 'https://en.wikipedia.org/w/api.php';
 const USER_AGENT = 'DopeCook/1.0 (family recipe app; https://cook.dope.town)';
+export const VARIANTS_PER_IDEA = 5;
+const MAX_TITLES = 50; // Wikipedia's limit per request
 
-/** Builds the query URL: exact title (following redirects) or a full-text search. */
-export function wikiUrl(name, { search = false } = {}) {
-  const p = new URLSearchParams({
-    action: 'query', format: 'json', formatversion: '2', redirects: '1',
-    prop: 'pageimages|pageprops|info', piprop: 'thumbnail|name', pithumbsize: '640',
-    ppprop: 'disambiguation', inprop: 'url', origin: '*'
-  });
-  if (search) {
-    p.set('generator', 'search');
-    p.set('gsrsearch', `${name} dish`);
-    p.set('gsrlimit', '3');
-    p.set('gsrnamespace', '0');
-  } else {
-    p.set('titles', name);
-  }
-  return `${API}?${p}`;
+const clean = (s) => String(s ?? '').trim().replace(/\s+/g, ' ');
+const stripAccents = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+const sentenceCase = (s) => (s ? s[0].toUpperCase() + s.slice(1).toLowerCase() : s);
+
+/**
+ * Spellings to try for one idea, most likely first: the AI's English name and authentic name
+ * (as given and in Wikipedia's sentence case), its alternative spellings, then plain variants
+ * without hyphens or accents. Case-sensitive duplicates removed; capped at VARIANTS_PER_IDEA.
+ */
+export function nameVariants(idea, limit = VARIANTS_PER_IDEA) {
+  const given = [idea?.englishName, idea?.nativeName, ...(Array.isArray(idea?.altNames) ? idea.altNames : [])]
+    .map(clean).filter(Boolean);
+  if (!given.length && clean(idea?.title)) given.push(clean(idea.title));
+  const out = [];
+  const add = (s) => { s = clean(s); if (s && s.length <= 120 && !out.includes(s)) out.push(s); };
+  for (const g of given) { add(g); add(sentenceCase(g)); }
+  for (const g of given) { add(g.replace(/-/g, ' ')); add(stripAccents(g)); }
+  return out.slice(0, limit);
 }
 
-/** Picks the first usable page: not a disambiguation page, with a thumbnail. Returns null if none. */
-export function pickImage(json) {
+const baseParams = () => ({
+  action: 'query', format: 'json', formatversion: '2', redirects: '1',
+  prop: 'pageimages|pageprops|info', piprop: 'thumbnail|name', pithumbsize: '640', pilimit: '50',
+  ppprop: 'disambiguation', inprop: 'url', origin: '*'
+});
+
+/** Exact-title lookup for many titles at once (follows redirects). */
+export function titlesUrl(titles) {
+  return `${API}?${new URLSearchParams({ ...baseParams(), titles: titles.join('|') })}`;
+}
+
+/** Full-text search, best hits first. */
+export function searchUrl(text) {
+  return `${API}?${new URLSearchParams({
+    ...baseParams(), generator: 'search', gsrsearch: text, gsrlimit: '5', gsrnamespace: '0'
+  })}`;
+}
+
+/** The photo of one page, or null (missing page, disambiguation page, no free image). */
+export function pageImage(page) {
+  if (!page || page.missing || page.invalid || page.pageprops?.disambiguation !== undefined) return null;
+  const src = page.thumbnail?.source;
+  if (typeof src !== 'string' || !src.startsWith('https://upload.wikimedia.org/')) return null;
+  const file = String(page.pageimage || '');
+  return {
+    url: src,
+    width: page.thumbnail.width || null,
+    height: page.thumbnail.height || null,
+    // Credit link: the file's page on Commons (free images live there).
+    sourceUrl: file ? `https://commons.wikimedia.org/wiki/File:${encodeURIComponent(file)}` : page.fullurl || null,
+    article: page.title || null
+  };
+}
+
+/**
+ * Maps each asked title to its page's photo, following Wikipedia's normalisation
+ * ("mapo tofu" → "Mapo tofu") and redirects ("Mapo doufu" → "Mapo tofu").
+ */
+export function imagesByTitle(json) {
+  const q = json?.query || {};
+  const follow = (list) => new Map((Array.isArray(list) ? list : []).map((x) => [x.from, x.to]));
+  const normalized = follow(q.normalized);
+  const redirects = follow(q.redirects);
+  const pages = new Map((Array.isArray(q.pages) ? q.pages : []).map((p) => [p.title, p]));
+  return (asked) => {
+    let t = normalized.get(asked) ?? asked;
+    for (let hops = 0; redirects.has(t) && hops < 3; hops++) t = redirects.get(t);
+    return pageImage(pages.get(t));
+  };
+}
+
+/** Best photo among search hits (in rank order), or null. */
+export function pickSearchImage(json) {
   const pages = Array.isArray(json?.query?.pages) ? [...json.query.pages] : [];
   pages.sort((a, b) => (a.index ?? 0) - (b.index ?? 0));
   for (const page of pages) {
-    if (page.missing || page.pageprops?.disambiguation !== undefined) continue;
-    const src = page.thumbnail?.source;
-    if (typeof src !== 'string' || !src.startsWith('https://upload.wikimedia.org/')) continue;
-    const file = String(page.pageimage || '');
-    return {
-      url: src,
-      width: page.thumbnail.width || null,
-      height: page.thumbnail.height || null,
-      // Credit link: the file's page on Commons (free images live there).
-      sourceUrl: file ? `https://commons.wikimedia.org/wiki/File:${encodeURIComponent(file)}` : page.fullurl || null,
-      article: page.title || null
-    };
+    const img = pageImage(page);
+    if (img) return img;
   }
   return null;
 }
@@ -57,16 +104,34 @@ async function getJson(url, fetchImpl, timeoutMs) {
   }
 }
 
-/** Finds a photo for one dish: exact article first, then a search. Never throws; null if nothing. */
-export async function findDishImage(name, { fetchImpl = fetch, timeoutMs = 3000 } = {}) {
-  const n = String(name ?? '').trim();
-  if (!n) return null;
-  return pickImage(await getJson(wikiUrl(n), fetchImpl, timeoutMs))
-    ?? pickImage(await getJson(wikiUrl(n, { search: true }), fetchImpl, timeoutMs));
-}
+/**
+ * Adds { image } to the ideas it can. Never throws: a failed lookup just leaves an idea without one.
+ * Requests: one exact-title batch for everything, then at most two searches per idea still missing.
+ */
+export async function addDishImages(ideas, { fetchImpl = fetch, timeoutMs = 4000 } = {}) {
+  const variants = ideas.map((idea) => nameVariants(idea));
+  const allTitles = [...new Set(variants.flat())].slice(0, MAX_TITLES);
+  const found = ideas.map(() => null);
 
-/** Adds { image } to each idea, looked up in parallel. A failed lookup just leaves the idea without one. */
-export async function addDishImages(ideas, opts) {
-  const images = await Promise.all(ideas.map((i) => findDishImage(i.nativeName || i.title, opts).catch(() => null)));
-  return ideas.map((idea, k) => (images[k] ? { ...idea, image: images[k] } : idea));
+  if (allTitles.length) {
+    const lookup = imagesByTitle(await getJson(titlesUrl(allTitles), fetchImpl, timeoutMs));
+    variants.forEach((names, k) => {
+      for (const n of names) {
+        if (!allTitles.includes(n)) continue;
+        const img = lookup(n);
+        if (img) { found[k] = img; break; }
+      }
+    });
+  }
+
+  await Promise.all(ideas.map(async (idea, k) => {
+    if (found[k]) return;
+    const queries = [...new Set([clean(idea.englishName), clean(idea.nativeName), clean(idea.title)].filter(Boolean))].slice(0, 2);
+    for (const q of queries) {
+      const img = pickSearchImage(await getJson(searchUrl(q), fetchImpl, timeoutMs));
+      if (img) { found[k] = img; return; }
+    }
+  }));
+
+  return ideas.map((idea, k) => (found[k] ? { ...idea, image: found[k] } : idea));
 }

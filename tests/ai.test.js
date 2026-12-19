@@ -32,7 +32,7 @@ test('parseSuggestions keeps only valid parts, even inside code fences', () => {
   }) + '\n```';
   const out = parseSuggestions(answer, [7, 8]);
   assert.deepEqual(out.familyMatches, [{ recipeId: 7, reason: 'You have salmon' }]);
-  assert.deepEqual(out.newIdeas, [{ title: 'Salmon pasta', nativeName: '', cuisine: '', ingredients: ['salmon', 'pasta'], description: 'Cook.' }]);
+  assert.deepEqual(out.newIdeas, [{ title: 'Salmon pasta', nativeName: '', englishName: '', altNames: [], cuisine: '', ingredients: ['salmon', 'pasta'], description: 'Cook.' }]);
 });
 
 test('parseSuggestions rejects non-JSON answers', () => {
