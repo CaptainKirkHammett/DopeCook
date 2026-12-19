@@ -6,6 +6,7 @@ import { requireAuth } from '../lib/auth.js';
 import { query, sql } from '../lib/db.js';
 import { serverError } from '../lib/respond.js';
 import { aiConfig, buildMessages, callChat, parseSuggestions, checkFinished, AiError, DAILY_LIMIT } from '../lib/ai.js';
+import { addDishImages } from '../lib/wiki.js';
 
 app.http('aiSuggest', {
   methods: ['POST'],
@@ -65,7 +66,7 @@ app.http('aiSuggest', {
         status: 200,
         jsonBody: {
           familyMatches: result.familyMatches.map((m) => ({ ...m, title: titles.get(m.recipeId) })),
-          newIdeas: result.newIdeas,
+          newIdeas: await addDishImages(result.newIdeas), // Wikipedia photos; missing ones are skipped
           remainingToday: Math.max(0, DAILY_LIMIT - usedToday - 1)
         }
       };

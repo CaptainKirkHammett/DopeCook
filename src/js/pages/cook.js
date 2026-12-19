@@ -36,6 +36,19 @@ function searchIcon() {
   return svg;
 }
 
+/** The dish photo with its required credit; the photo removes itself if it fails to load. */
+function ideaPhoto(idea) {
+  const img = el('img', {
+    class: 'idea-photo', referrerpolicy: 'no-referrer', loading: 'lazy', alt: idea.nativeName || idea.title,
+    src: idea.image.url, width: idea.image.width || null, height: idea.image.height || null
+  });
+  const figure = el('figure', { class: 'idea-figure' }, img,
+    idea.image.sourceUrl && el('figcaption', {},
+      el('a', { href: idea.image.sourceUrl, target: '_blank', rel: 'noopener noreferrer' }, t('cook.photoCredit'))));
+  img.addEventListener('error', () => figure.remove());
+  return figure;
+}
+
 /**
  * Suggestions for the "what do you have" box: ingredient names from the server (most used first),
  * plus any names in the recipe list, without duplicates (case/accent-insensitive).
@@ -122,6 +135,8 @@ function aiSection(getHave, getIgnoreBasics, recipes) {
           f.reason && el('span', { class: 'muted small' }, ` — ${f.reason}`)))),
         res.newIdeas.length > 0 && el('h3', {}, t('cook.newIdeas')),
         ...res.newIdeas.map((idea) => el('article', { class: 'idea' },
+          // Dish photo from Wikipedia (free licence, credited), if one was found.
+          idea.image && ideaPhoto(idea),
           // Authentic name in the title font; the translated name below it when they differ.
           el('h4', { class: 'idea-name' }, idea.nativeName || idea.title),
           idea.nativeName && normalize(idea.nativeName) !== normalize(idea.title) && el('p', { class: 'idea-title' }, idea.title),

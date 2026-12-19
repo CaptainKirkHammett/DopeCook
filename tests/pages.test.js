@@ -336,7 +336,8 @@ test('frontend pages render and talk to the API correctly', async (t) => {
     setAiEnabled(true);
     responses['POST /api/suggest'] = [200, {
       familyMatches: [{ recipeId: 1, title: 'Omelette', reason: 'Quick with eggs' }],
-      newIdeas: [{ title: 'Egg fried rice', nativeName: 'Dan Chao Fan', ingredients: ['eggs', 'rice', 'soy sauce'], description: 'Smoky wok-fried rice with egg.' }],
+      newIdeas: [{ title: 'Egg fried rice', nativeName: 'Dan Chao Fan', ingredients: ['eggs', 'rice', 'soy sauce'], description: 'Smoky wok-fried rice with egg.',
+        image: { url: 'https://upload.wikimedia.org/x/640px-Rice.jpg', width: 640, height: 480, sourceUrl: 'https://commons.wikimedia.org/wiki/File:Rice.jpg' } }],
       remainingToday: 29
     }];
     await go(dom, '#/cook');
@@ -356,6 +357,11 @@ test('frontend pages render and talk to the API correctly', async (t) => {
     assert.equal(search.getAttribute('href'), 'https://www.google.com/search?hl=en&q=authentic%20Dan%20Chao%20Fan%20recipe');
     assert.match(search.getAttribute('aria-label'), /Search Google for English recipes: Dan Chao Fan/);
     assert.ok(search.querySelector('svg'), 'icon, not a long text link');
+    const photo = $('.idea-photo');
+    assert.equal(photo.getAttribute('src'), 'https://upload.wikimedia.org/x/640px-Rice.jpg');
+    assert.equal(photo.getAttribute('alt'), 'Dan Chao Fan');
+    assert.equal(photo.getAttribute('referrerpolicy'), 'no-referrer');
+    assert.match($('.idea-figure figcaption a').textContent, /Wikimedia Commons/);
 
     // save an idea as a new recipe draft
     [...$$('.idea button')].find((b) => /Save recipe/.test(b.textContent)).click();
