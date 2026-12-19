@@ -554,3 +554,21 @@ body.no-scroll { overflow: hidden; }
 .lightbox-close { position: absolute; top: calc(env(safe-area-inset-top) + 0.75rem); right: 0.9rem; background: var(--neon-orange); }
 .lightbox-nav { display: flex; align-items: center; gap: 1.25rem; }
 .lightbox-counter { margin: 0; min-width: 3.5rem; text-align: center; font-weight: 700; }
+
+/* ---- Read-only (viewer) mode ---- */
+.view-badge {
+  position: absolute;
+  top: 0.95rem;
+  left: var(--space);
+  padding: 0.2rem 0.6rem;
+  border: 2px solid #000;
+  border-radius: 10px;
+  background: var(--neon-blue);
+  color: #000;
+  font-family: 'Orbitron', sans-serif;
+  font-size: 0.65rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  box-shadow: 0 2px 0 #000;
+}

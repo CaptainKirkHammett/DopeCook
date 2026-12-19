@@ -3,6 +3,7 @@ import { api } from '../api.js';
 import { el, render } from '../dom.js';
 import { readCache, writeCache, keys } from '../cache.js';
 import { photoUrl } from '../photo.js';
+import { canEdit } from '../session.js';
 
 export function minutesLabel(recipe) {
   const total = (recipe.PrepMinutes || 0) + (recipe.CookMinutes || 0);
@@ -26,14 +27,14 @@ function recipeCard(recipe) {
 
 function view(recipes, { updating = false } = {}) {
   const header = el('div', { class: 'page-actions' },
-    el('a', { class: 'btn btn-primary', href: '#/recipes/new' }, '+ Add recipe'),
+    canEdit() && el('a', { class: 'btn btn-primary', href: '#/recipes/new' }, '+ Add recipe'),
     updating && el('span', { class: 'muted small', 'aria-live': 'polite' }, 'Updating…')
   );
-  const footer = el('p', { class: 'list-footer' }, el('a', { href: '#/deleted' }, 'Recently deleted'));
+  const footer = canEdit() && el('p', { class: 'list-footer' }, el('a', { href: '#/deleted' }, 'Recently deleted'));
   if (!recipes.length) {
     return [header, el('section', { class: 'card empty' },
       el('h2', {}, 'No recipes yet'),
-      el('p', {}, 'Add the first one!')
+      el('p', {}, canEdit() ? 'Add the first one!' : 'Nothing has been added yet.')
     ), footer];
   }
   return [header, el('ul', { class: 'recipe-grid' }, recipes.map(recipeCard)), footer];

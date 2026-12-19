@@ -10,6 +10,7 @@ import { el, render } from './dom.js';
 import { clearRecipeCache } from './cache.js';
 import { releaseScreen } from './wakelock.js';
 import { closeLightbox } from './lightbox.js';
+import { canEdit, setRole, onRoleChange } from './session.js';
 import { loginPage } from './pages/login.js';
 import { recipesPage } from './pages/recipes.js';
 import { recipePage } from './pages/recipe.js';
@@ -18,6 +19,7 @@ import { deletedPage } from './pages/deleted.js';
 
 const container = document.getElementById('app');
 const logoutButton = document.getElementById('logout');
+const viewBadge = document.getElementById('view-only');
 
 // Each navigation gets a number; pages use isActive() so a slow response
 // from an old page never overwrites the page you've moved on to.
@@ -28,18 +30,22 @@ async function route() {
   const mine = ++routeNumber;
   const ctx = { container, isActive: () => mine === routeNumber };
   logoutButton.hidden = hash === '#/login';
+  viewBadge.hidden = hash === '#/login' || canEdit();
   releaseScreen(); // leaving a page always ends cooking mode's screen-on
   closeLightbox();
   window.scrollTo(0, 0);
 
   if (hash === '#/login') return loginPage(container);
   if (hash === '#/' || hash === '#') return recipesPage(ctx);
+  // Viewers can't add, edit or restore: send them to the read-only equivalent.
+  if (!canEdit() && (hash === '#/recipes/new' || hash === '#/deleted')) { location.replace('#/'); return; }
   if (hash === '#/recipes/new') return editPage({ ...ctx, id: null });
   if (hash === '#/deleted') return deletedPage(ctx);
 
   let match = hash.match(/^#\/recipes\/(\d+)$/);
   if (match) return recipePage({ ...ctx, id: Number(match[1]) });
   match = hash.match(/^#\/recipes\/(\d+)\/edit$/);
+  if (match && !canEdit()) { location.replace(`#/recipes/${match[1]}`); return; }
   if (match) return editPage({ ...ctx, id: Number(match[1]) });
 
   render(container, el('section', { class: 'card' },
@@ -51,8 +57,15 @@ async function route() {
 logoutButton.addEventListener('click', async () => {
   try { await api('logout', { method: 'POST', redirectOn401: false, quiet: true }); } catch { /* ignore */ }
   clearRecipeCache();
+  setRole('editor'); // forget the role; the next login decides
   location.hash = '#/login';
 });
 
 window.addEventListener('hashchange', route);
+onRoleChange(() => { if (location.hash !== '#/login') route(); });
 route();
+
+// Confirm the role with the server in the background (the phone's copy may be out of date).
+api('session', { quiet: true, redirectOn401: false })
+  .then((s) => setRole(s.role))
+  .catch(() => { /* not logged in: the page itself sends you to login */ });

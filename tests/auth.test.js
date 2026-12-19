@@ -1,16 +1,17 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  signToken, verifyToken, safeEqual, parseCookies, hashIp, sessionCookie, requireAuth, COOKIE_NAME, configProblems
+  signToken, verifyToken, safeEqual, parseCookies, hashIp, sessionCookie, requireAuth, COOKIE_NAME, configProblems,
+  resolveRole
 } from '../api/src/lib/auth.js';
 
 const secret = 'x'.repeat(40);
 const password = 'correct horse battery staple';
 const now = Date.UTC(2026, 11, 18);
 
-test('a fresh token verifies', () => {
+test('a fresh token verifies and carries its role', () => {
   const token = signToken({ secret, password, now });
-  assert.equal(verifyToken(token, { secret, password, now }), true);
+  assert.equal(verifyToken(token, { secret, password, now }), 'editor');
 });
 
 test('an expired token is rejected', () => {
@@ -82,6 +83,61 @@ test('requireAuth blocks requests without a valid cookie and allows valid ones',
   assert.equal((await handler(req(`${COOKIE_NAME}=${token}`), ctx)).status, 200);
 });
 
+const viewerPassword = 'look but do not touch';
+
+test('resolveRole: family password = editor, viewer password = viewer, else nothing', () => {
+  const cfg = { password, viewerPassword };
+  assert.equal(resolveRole(password, cfg), 'editor');
+  assert.equal(resolveRole(viewerPassword, cfg), 'viewer');
+  assert.equal(resolveRole('nope', cfg), null);
+  assert.equal(resolveRole('', cfg), null);
+  assert.equal(resolveRole(undefined, cfg), null);
+  assert.equal(resolveRole(viewerPassword, { password, viewerPassword: null }), null, 'no viewer password set');
+  assert.equal(resolveRole(password, { password, viewerPassword: password }), 'editor', 'same password: editor wins');
+});
+
+test('viewer tokens verify as viewer; changing one password only logs out that role', () => {
+  const v = signToken({ secret, password: viewerPassword, role: 'viewer', now });
+  const e = signToken({ secret, password, now });
+  const cfg = { secret, password, viewerPassword, now };
+  assert.equal(verifyToken(v, cfg), 'viewer');
+  assert.equal(verifyToken(e, cfg), 'editor');
+  assert.equal(verifyToken(v, { ...cfg, viewerPassword: 'changed' }), false);
+  assert.equal(verifyToken(e, { ...cfg, viewerPassword: 'changed' }), 'editor');
+  assert.equal(verifyToken(v, { ...cfg, password: 'changed' }), 'viewer');
+  assert.equal(verifyToken(v, { ...cfg, viewerPassword: null }), false, 'removing VIEWER_PASSWORD ends viewer logins');
+});
+
+test('a viewer token cannot be turned into an editor token', () => {
+  const v = signToken({ secret, password: viewerPassword, role: 'viewer', now });
+  const [payload, sig] = v.split('.');
+  const data = JSON.parse(Buffer.from(payload, 'base64url').toString());
+  delete data.r;
+  const forged = Buffer.from(JSON.stringify(data)).toString('base64url');
+  assert.equal(verifyToken(`${forged}.${sig}`, { secret, password, viewerPassword, now }), false);
+});
+
+test('requireAuth: viewers can read but get 403 on writes', async () => {
+  process.env.SESSION_SECRET = secret;
+  process.env.FAMILY_PASSWORD = password;
+  process.env.VIEWER_PASSWORD = viewerPassword;
+  const ctx = { error() {} };
+  const req = (token) => ({ headers: new Map([['cookie', `${COOKIE_NAME}=${token}`]]) });
+  const viewer = signToken({ secret, password: viewerPassword, role: 'viewer' });
+  const editor = signToken({ secret, password });
+  let seenRole;
+  const read = requireAuth(async (r, c, { role }) => { seenRole = role; return { status: 200 }; });
+  const write = requireAuth(async () => ({ status: 200 }), { write: true });
+
+  assert.equal((await read(req(viewer), ctx)).status, 200);
+  assert.equal(seenRole, 'viewer');
+  const denied = await write(req(viewer), ctx);
+  assert.equal(denied.status, 403);
+  assert.match(denied.jsonBody.error, /Read-only/);
+  assert.equal((await write(req(editor), ctx)).status, 200);
+  delete process.env.VIEWER_PASSWORD;
+});
+
 test('requireAuth fails closed when secrets are missing', async () => {
   delete process.env.SESSION_SECRET;
   const handler = requireAuth(async () => ({ status: 200 }));
@@ -97,4 +153,20 @@ test('configProblems names the problem without revealing values', () => {
     'FAMILY_PASSWORD is missing', 'SESSION_SECRET is shorter than 32 characters'
   ]);
   assert.deepEqual(configProblems({ FAMILY_PASSWORD: 'p' }), ['SESSION_SECRET is missing']);
+});
+
+test('every endpoint that changes data is editor-only', async () => {
+  const { readFileSync, readdirSync } = await import('node:fs');
+  const dir = new URL('../api/src/functions/', import.meta.url);
+  for (const file of readdirSync(dir)) {
+    const src = readFileSync(new URL(file, dir), 'utf8');
+    const blocks = src.split(/app\.http\(/).slice(1);
+    for (const block of blocks) {
+      const name = block.match(/^['`]([^'`]+)/)[1];
+      const methods = block.match(/methods: \[([^\]]+)\]/)[1];
+      const writes = /'(POST|PUT|DELETE|PATCH)'/.test(methods);
+      const exempt = ['login', 'logout'].includes(name);
+      if (writes && !exempt) assert.match(block, /\{ write: true \}/, `${file}: ${name} must use requireAuth(..., { write: true })`);
+    }
+  }
 });

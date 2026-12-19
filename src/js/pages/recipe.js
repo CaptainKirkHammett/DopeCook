@@ -9,6 +9,7 @@ import { keepScreenOn, releaseScreen, wakeLockSupported } from '../wakelock.js';
 import { toast } from '../toast.js';
 import { photoUrl, photoItemUrl } from '../photo.js';
 import { openLightbox } from '../lightbox.js';
+import { canEdit } from '../session.js';
 import { minutesLabel } from './recipes.js';
 
 const MAX_SERVINGS = 200;
@@ -177,7 +178,7 @@ function view(r, state, { updating = false } = {}) {
     stepsList && el('h3', {}, 'Steps'),
     stepsList,
     r.Tags && el('p', { class: 'muted small' }, `Tags: ${r.Tags}`),
-    !state.cooking && el('div', { class: 'page-actions' },
+    !state.cooking && canEdit() && el('div', { class: 'page-actions' },
       el('a', { class: 'btn btn-primary', href: `#/recipes/${r.RecipeId}/edit` }, 'Edit'),
       el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => deleteRecipe(r.RecipeId) }, 'Delete')
     )
@@ -206,7 +207,7 @@ export async function recipePage({ container, isActive, id }) {
       render(container, el('section', { class: 'card' },
         el('h2', {}, 'This recipe is deleted'),
         el('p', { class: 'muted' }, 'It is kept in Recently deleted until you restore it.'),
-        el('button', { type: 'button', class: 'btn btn-primary', onclick: async () => {
+        canEdit() && el('button', { type: 'button', class: 'btn btn-primary', onclick: async () => {
           await api(`recipes/${id}/unhide`, { method: 'POST' });
           removeCache(keys.list);
           recipePage({ container, isActive, id });

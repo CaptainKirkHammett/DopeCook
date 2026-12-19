@@ -159,7 +159,7 @@ app.http('recipesCreate', {
     } catch (err) {
       return serverError(context, err);
     }
-  })
+  }, { write: true })
 });
 
 app.http('recipesUpdate', {
@@ -188,7 +188,7 @@ app.http('recipesUpdate', {
     } catch (err) {
       return serverError(context, err);
     }
-  })
+  }, { write: true })
 });
 
 for (const [name, hidden] of [['hide', true], ['unhide', false]]) {
@@ -208,7 +208,7 @@ for (const [name, hidden] of [['hide', true], ['unhide', false]]) {
       } catch (err) {
         return serverError(context, err);
       }
-    })
+    }, { write: true })
   });
 }
 

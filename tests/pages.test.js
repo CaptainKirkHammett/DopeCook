@@ -328,6 +328,34 @@ test('frontend pages render and talk to the API correctly', async (t) => {
     assert.match($('.toast').textContent, /restored/);
   });
 
+  await t.test('viewer (read-only) mode hides every way to change things', async () => {
+    const { setRole } = await import('../src/js/session.js');
+    responses['GET /api/recipes'] = [200, { recipes: [{ RecipeId: 7, Title: 'Salmon soup', HasPhoto: false }] }];
+    responses['GET /api/recipes/7'] = [200, { recipe: sampleRecipe }];
+    setRole('viewer');
+    await go(dom, '#/');
+    assert.equal($('#view-only').hidden, false, 'View only badge');
+    assert.equal($$('a').some((a) => a.textContent === '+ Add recipe'), false);
+    assert.equal($$('a').some((a) => a.getAttribute('href') === '#/deleted'), false);
+
+    await go(dom, '#/recipes/7');
+    assert.match($('#app').textContent, /Salmon soup/);
+    assert.ok($('#servings'), 'scaling still works');
+    assert.equal($$('#app a, #app button').some((b) => ['Edit', 'Delete'].includes(b.textContent)), false);
+
+    await go(dom, '#/recipes/7/edit');
+    await tick();
+    assert.equal(dom.window.location.hash, '#/recipes/7', 'edit page redirects to the recipe');
+    await go(dom, '#/recipes/new');
+    await tick();
+    assert.equal(dom.window.location.hash, '#/');
+
+    setRole('editor');
+    await go(dom, '#/');
+    assert.equal($('#view-only').hidden, true);
+    assert.ok($$('a').some((a) => a.textContent === '+ Add recipe'));
+  });
+
   await t.test('401 sends you to login and clears the saved recipes', async () => {
     responses['GET /api/recipes'] = [401, { error: 'Not logged in' }];
     dom.window.localStorage.removeItem('dc:recipes:list');

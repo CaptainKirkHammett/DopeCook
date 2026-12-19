@@ -47,7 +47,7 @@ SPEC.md  SETUP.md  CLAUDE.md
 
 ## Rules
 - **Never commit secrets.** All secrets come from environment variables (see SPEC §10). Use `local.settings.json` only locally and keep it in `.gitignore`.
-- **Every API endpoint except `login`, `logout` and `health` (none of which return data) must go through `requireAuth`.** Add a test or a checklist note whenever you add an endpoint.
+- **Every API endpoint except `login`, `logout` and `health` (none of which return data) must go through `requireAuth`.** Endpoints that change data (POST/PUT/DELETE) must use `requireAuth(handler, { write: true })` so read-only viewers get 403 — `tests/auth.test.js` scans the functions folder and fails if one is missing. In the UI, gate editing controls with `canEdit()` from `src/js/session.js`.
 - **Parameterized SQL only** (`request.input(...)`). Never build SQL from strings.
 - Recipe updates that touch ingredients/steps run in a **single transaction**.
 - List endpoints must **never select `ImageData`**.

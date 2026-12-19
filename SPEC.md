@@ -49,7 +49,7 @@ Two Azure resources in total: one Static Web App and one SQL database (plus its 
 
 ---
 
-## 4. Authentication — shared family password
+## 4. Authentication — shared family password (+ optional read-only password)
 
 - One password, set once as an app setting (`FAMILY_PASSWORD`). Changing the setting logs everyone out.
 - Login page shows a single password field.
@@ -61,6 +61,7 @@ Two Azure resources in total: one Static Web App and one SQL database (plus its 
 - **Every** API endpoint except `/api/login` verifies the cookie and returns `401` if invalid. The frontend redirects to the login page on `401`.
 - Brute-force protection: after 10 failed logins from one IP within 15 minutes, reject further attempts for 15 minutes (tracked in the `LoginAttempts` table).
 - `POST /api/logout` clears the cookie.
+- **Read-only access:** an optional second password (`VIEWER_PASSWORD`) logs in as a *viewer*. Viewers can browse, scale, use cooking mode and see photos; every endpoint that changes data returns `403` for them, and the UI hides Add / Edit / Delete / Recently deleted and shows a "View only" badge. The role is stored in the signed cookie; changing either password logs out only that role. If the two passwords are the same, it counts as the family (editor) password.
 
 The page code being public is fine: without a valid cookie, the API returns nothing.
 
@@ -249,7 +250,8 @@ All writes use parameterized queries (never string-built SQL).
 | Name | Value |
 |---|---|
 | `SQL_CONNECTION_STRING` | ADO.NET-style connection string for the database |
-| `FAMILY_PASSWORD` | The shared family passphrase |
+| `FAMILY_PASSWORD` | The shared family passphrase (full access) |
+| `VIEWER_PASSWORD` | Optional read-only passphrase (browse only) |
 | `SESSION_SECRET` | Long random string (≥ 32 chars) |
 | `AI_ENDPOINT` | Chat Completions URL — default `https://models.github.ai/inference/chat/completions`. Leave unset to turn AI off |
 | `AI_API_KEY` | For GitHub Models: a fine-grained GitHub token with the **Models: read** permission |

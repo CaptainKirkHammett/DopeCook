@@ -4,6 +4,10 @@
 import crypto from 'node:crypto';
 
 export const COOKIE_NAME = 'dc_session';
+
+// Two roles: 'editor' (FAMILY_PASSWORD, full access) and 'viewer' (VIEWER_PASSWORD, read-only).
+export const EDITOR = 'editor';
+export const VIEWER = 'viewer';
 export const SESSION_DAYS = 180;
 
 const b64url = (buf) => Buffer.from(buf).toString('base64url');
@@ -20,16 +24,33 @@ export function safeEqual(a, b) {
 }
 
 /** Short fingerprint of the current password; changing the password invalidates old tokens. */
-export function passwordVersion(secret, password) {
-  return hmac(secret, `pw:${password}`).slice(0, 16);
+/** Short fingerprint of a role's current password; changing it logs out only that role. */
+export function passwordVersion(secret, password, role = EDITOR) {
+  // Editor tokens keep the original format so existing logins stay valid.
+  const label = role === EDITOR ? `pw:${password}` : `${role}:pw:${password}`;
+  return hmac(secret, label).slice(0, 16);
 }
 
-export function signToken({ secret, password, now = Date.now(), days = SESSION_DAYS }) {
-  const payload = b64url(JSON.stringify({ exp: now + days * 86400000, pv: passwordVersion(secret, password) }));
+/** Which role a typed password grants, or null. The family password wins if both are the same. */
+export function resolveRole(typed, { password, viewerPassword }) {
+  if (typeof typed !== 'string' || !typed) return null;
+  if (safeEqual(typed, password)) return EDITOR;
+  if (viewerPassword && safeEqual(typed, viewerPassword)) return VIEWER;
+  return null;
+}
+
+export function signToken({ secret, password, role = EDITOR, now = Date.now(), days = SESSION_DAYS }) {
+  const data = { exp: now + days * 86400000, pv: passwordVersion(secret, password, role) };
+  if (role !== EDITOR) data.r = role;
+  const payload = b64url(JSON.stringify(data));
   return `${payload}.${hmac(secret, payload)}`;
 }
 
-export function verifyToken(token, { secret, password, now = Date.now() }) {
+/**
+ * Returns the token's role ('editor' | 'viewer') if it is valid, otherwise false.
+ * Tokens without a role are editor tokens (issued before roles existed).
+ */
+export function verifyToken(token, { secret, password, viewerPassword, now = Date.now() }) {
   if (typeof token !== 'string' || !token.includes('.')) return false;
   const [payload, sig] = token.split('.');
   if (!payload || !sig || !safeEqual(sig, hmac(secret, payload))) return false;
@@ -40,7 +61,10 @@ export function verifyToken(token, { secret, password, now = Date.now() }) {
     return false;
   }
   if (typeof data.exp !== 'number' || data.exp <= now) return false;
-  return safeEqual(data.pv, passwordVersion(secret, password));
+  const role = data.r === VIEWER ? VIEWER : EDITOR;
+  const rolePassword = role === VIEWER ? viewerPassword : password;
+  if (!rolePassword || typeof data.pv !== 'string') return false; // e.g. VIEWER_PASSWORD removed
+  return safeEqual(data.pv, passwordVersion(secret, rolePassword, role)) ? role : false;
 }
 
 export function parseCookies(header) {
@@ -96,27 +120,44 @@ export function configProblems(env = process.env) {
 export function authConfig() {
   const problems = configProblems();
   if (problems.length) throw new ConfigError(problems.join('; '));
-  return { secret: process.env.SESSION_SECRET, password: process.env.FAMILY_PASSWORD };
+  return {
+    secret: process.env.SESSION_SECRET,
+    password: process.env.FAMILY_PASSWORD,
+    viewerPassword: process.env.VIEWER_PASSWORD || null // optional
+  };
 }
 
 export const notConfigured = (err) => ({ status: 500, jsonBody: { error: `Server is not configured: ${err.message}` } });
 
-export function isAuthenticated(request) {
+/** The request's role ('editor' | 'viewer'), or false if not logged in. */
+export function getRole(request) {
   const token = parseCookies(request.headers.get('cookie'))[COOKIE_NAME];
   return verifyToken(token, authConfig());
 }
 
+export const isAuthenticated = (request) => Boolean(getRole(request));
+
+export const readOnly = () => ({ status: 403, jsonBody: { error: 'Read-only access: you can view recipes but not change them' } });
+
 export const unauthorized = () => ({ status: 401, jsonBody: { error: 'Not logged in' } });
 
 /** Wrap a handler so it only runs for logged-in requests. */
-export function requireAuth(handler) {
+/**
+ * Wrap a handler so it only runs for logged-in requests.
+ * { write: true } additionally requires the editor role (viewers get 403).
+ * The handler receives (request, context, { role }).
+ */
+export function requireAuth(handler, { write = false } = {}) {
   return async (request, context) => {
+    let role;
     try {
-      if (!isAuthenticated(request)) return unauthorized();
+      role = getRole(request);
+      if (!role) return unauthorized();
     } catch (err) {
       context.error(err.message);
       return err instanceof ConfigError ? notConfigured(err) : { status: 500, jsonBody: { error: 'Something went wrong' } };
     }
-    return handler(request, context);
+    if (write && role !== EDITOR) return readOnly();
+    return handler(request, context, { role });
   };
 }

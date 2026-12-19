@@ -1,7 +1,7 @@
 // POST /api/login, POST /api/logout, GET /api/session
 import { app } from '@azure/functions';
 import {
-  authConfig, safeEqual, signToken, hashIp, sessionCookie, clearedCookie, requireAuth,
+  authConfig, resolveRole, signToken, hashIp, sessionCookie, clearedCookie, requireAuth,
   ConfigError, notConfigured
 } from '../lib/auth.js';
 import { query, sql } from '../lib/db.js';
@@ -16,7 +16,8 @@ app.http('login', {
   route: 'login',
   handler: async (request, context) => {
     try {
-      const { secret, password } = authConfig();
+      const config = authConfig();
+      const { secret } = config;
       const ipHash = hashIp(request.headers.get('x-forwarded-for'), secret);
 
       const recent = await query(
@@ -30,7 +31,8 @@ app.http('login', {
 
       let body = {};
       try { body = await request.json(); } catch { /* empty or invalid body */ }
-      const ok = typeof body.password === 'string' && safeEqual(body.password, password);
+      const role = resolveRole(body.password, config);
+      const ok = Boolean(role);
 
       await query(
         `INSERT INTO dbo.LoginAttempts (IpHash, Succeeded) VALUES (@ip, @ok);
@@ -39,7 +41,12 @@ app.http('login', {
       );
 
       if (!ok) return { status: 401, jsonBody: { error: 'Wrong password' } };
-      return { status: 200, jsonBody: { ok: true }, cookies: [sessionCookie(signToken({ secret, password }))] };
+      const rolePassword = role === 'viewer' ? config.viewerPassword : config.password;
+      return {
+        status: 200,
+        jsonBody: { ok: true, role },
+        cookies: [sessionCookie(signToken({ secret, password: rolePassword, role }))]
+      };
     } catch (err) {
       if (err instanceof ConfigError) return notConfigured(err);
       return serverError(context, err);
@@ -59,5 +66,5 @@ app.http('session', {
   methods: ['GET'],
   authLevel: 'anonymous',
   route: 'session',
-  handler: requireAuth(async () => ({ status: 200, jsonBody: { ok: true } }))
+  handler: requireAuth(async (request, context, { role }) => ({ status: 200, jsonBody: { ok: true, role } }))
 });

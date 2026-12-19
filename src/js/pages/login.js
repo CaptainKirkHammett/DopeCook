@@ -1,5 +1,6 @@
 import { api, ApiError } from '../api.js';
 import { el, render } from '../dom.js';
+import { setRole } from '../session.js';
 
 export function loginPage(container) {
   const input = el('input', {
@@ -15,7 +16,8 @@ export function loginPage(container) {
     message.textContent = '';
     message.className = 'status';
     try {
-      await api('login', { method: 'POST', body: { password: input.value }, redirectOn401: false });
+      const result = await api('login', { method: 'POST', body: { password: input.value }, redirectOn401: false });
+      setRole(result.role);
       input.value = '';
       location.hash = '#/';
     } catch (err) {

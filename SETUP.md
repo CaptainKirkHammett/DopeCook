@@ -37,7 +37,8 @@ Can wait until milestone 7; the site works without it.
 ## 6. App settings (secrets)
 Static Web App → **Settings → Environment variables** → Production. Add:
 - [ ] `SQL_CONNECTION_STRING` — from step 3
-- [ ] `FAMILY_PASSWORD` — a long passphrase, e.g. four random words
+- [ ] `FAMILY_PASSWORD` — a long passphrase, e.g. four random words (full access)
+- [ ] `VIEWER_PASSWORD` — optional, a different passphrase for read-only access
 - [ ] `SESSION_SECRET` — a long random string (40+ characters; a password manager can generate one)
 - [ ] `AI_ENDPOINT` — `https://models.github.ai/inference/chat/completions`
 - [ ] `AI_API_KEY` — the GitHub token from step 4
@@ -52,6 +53,7 @@ Static Web App → **Settings → Environment variables** → Production. Add:
 ## Later
 - Switching AI provider (e.g. to Gemini or Azure OpenAI): change `AI_ENDPOINT`, `AI_API_KEY`, `AI_MODEL`. No code change.
 - GitHub token expired → AI button shows "not available"; create a new token and update `AI_API_KEY`.
+- Changing the read-only password: edit `VIEWER_PASSWORD` → only viewers are logged out. Delete it to turn read-only access off.
 - Changing the family password: edit `FAMILY_PASSWORD` → everyone is logged out and uses the new one.
 - Custom domain (optional, ~€10–15/year): Static Web App → Custom domains.
 - Power BI: connect to the Azure SQL database with the same server name and a read-only SQL user.

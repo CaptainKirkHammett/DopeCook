@@ -93,7 +93,7 @@ app.http('photoAdd', {
     } catch (err) {
       return serverError(context, err);
     }
-  })
+  }, { write: true })
 });
 
 app.http('photoItemGet', {
@@ -141,7 +141,7 @@ app.http('photoItemDelete', {
     } catch (err) {
       return serverError(context, err);
     }
-  })
+  }, { write: true })
 });
 
 app.http('photoItemCover', {
@@ -169,7 +169,7 @@ app.http('photoItemCover', {
     } catch (err) {
       return serverError(context, err);
     }
-  })
+  }, { write: true })
 });
 
 app.http('photoCoverGet', {
