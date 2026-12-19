@@ -311,7 +311,7 @@ export async function cookPage({ container, isActive }) {
       el('label', { class: 'check' }, basicsBox, t('cook.basics')),
       el('button', { type: 'button', class: 'link-button small', onclick: () => { have = []; save(); draw(); } }, t('cook.clearAll'))
     ),
-    el('div', { class: 'own-head' }, el('h3', {}, t('cook.canMake')), ownToggle),
+    el('div', { class: 'own-head' }, ownToggle),
     ownBox,
     isAiEnabled() && aiSection(() => have, () => ignoreBasics, () => recipes, () => setOwnOpen(false))
   ));
