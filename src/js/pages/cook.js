@@ -126,7 +126,9 @@ function aiSection(getHave, getIgnoreBasics, recipes) {
     button.disabled = true;
     render(box, el('p', { class: 'muted' }, t('cook.thinking')));
     try {
-      const res = await api('suggest', { method: 'POST', body: { have, ignoreBasics: getIgnoreBasics(), lang: currentLang() } });
+      // Send the phone's recipe list too, so Ask AI works even while the database is still waking up.
+      const compact = recipes().map((r) => ({ id: r.RecipeId, title: r.Title, ingredients: ingredientList(r) }));
+      const res = await api('suggest', { method: 'POST', body: { have, ignoreBasics: getIgnoreBasics(), lang: currentLang(), recipes: compact } });
       const family = res.familyMatches.filter((f) => titleOf(f.recipeId) || f.title);
       render(box,
         family.length > 0 && el('h3', {}, t('cook.fromBook')),

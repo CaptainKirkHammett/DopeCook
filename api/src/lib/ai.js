@@ -126,3 +126,25 @@ export function checkFinished(finishReason) {
     throw new AiError('The AI answer was cut short. Try again; if it keeps happening, pick a smaller/faster model in AI_MODEL.');
   }
 }
+
+/**
+ * The phone's copy of the recipe list, sent with the request so Ask AI doesn't have to wait for a
+ * sleeping database. Kept small and safe: [{ id, title, ingredients: [names] }].
+ */
+export function cleanRecipes(list) {
+  if (!Array.isArray(list)) return null;
+  return list.slice(0, 300).map((r) => ({
+    id: Number(r?.id),
+    title: text(r?.title, 200),
+    ingredients: (Array.isArray(r?.ingredients) ? r.ingredients : []).map((x) => text(x, 60)).filter(Boolean).slice(0, 40)
+  })).filter((r) => Number.isInteger(r.id) && r.id > 0 && r.title);
+}
+
+/** Resolves to the promise's value, or to `fallback` if it takes longer than `ms` (or fails). */
+export function within(promise, ms, fallback = null) {
+  let timer;
+  return Promise.race([
+    Promise.resolve(promise).catch(() => fallback),
+    new Promise((resolve) => { timer = setTimeout(() => resolve(fallback), ms); })
+  ]).finally(() => clearTimeout(timer));
+}

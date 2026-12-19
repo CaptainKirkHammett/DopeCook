@@ -127,3 +127,21 @@ test('ideas ask for the complete authentic ingredient list, rare ingredients inc
   const out = parseSuggestions(JSON.stringify({ familyMatches: [], newIdeas: [{ title: 'X', ingredients: many }] }), []);
   assert.equal(out.newIdeas[0].ingredients.length, 18 > 20 ? 20 : 18);
 });
+
+test('cleanRecipes keeps the phone\'s recipe list small and safe', async () => {
+  const { cleanRecipes } = await import('../api/src/lib/ai.js');
+  assert.equal(cleanRecipes(undefined), null, 'not sent: use the database');
+  const out = cleanRecipes([
+    { id: 7, title: ' Lohikeitto ', ingredients: ['lohi', 5, '', 'x'.repeat(100)] },
+    { id: 'abc', title: 'Bad id' }, { id: 3, title: '' }, null
+  ]);
+  assert.deepEqual(out, [{ id: 7, title: 'Lohikeitto', ingredients: ['lohi', 'x'.repeat(60)] }]);
+  assert.equal(cleanRecipes(Array.from({ length: 500 }, (_, i) => ({ id: i + 1, title: 't' }))).length, 300);
+});
+
+test('within gives up on slow or failing work with a fallback', async () => {
+  const { within } = await import('../api/src/lib/ai.js');
+  assert.equal(await within(Promise.resolve(5), 50), 5);
+  assert.equal(await within(new Promise((r) => setTimeout(() => r(5), 200)), 20, 'late'), 'late');
+  assert.equal(await within(Promise.reject(new Error('db asleep')), 50, null), null);
+});

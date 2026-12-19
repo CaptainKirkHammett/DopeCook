@@ -348,6 +348,8 @@ test('frontend pages render and talk to the API correctly', async (t) => {
     await tick(30);
     const sent = calls.filter((c) => c.url === '/api/suggest').pop();
     assert.deepEqual(sent.body.have, ['Eggs', 'butter']);
+    assert.ok(Array.isArray(sent.body.recipes) && sent.body.recipes.every((r) => r.id && r.title && Array.isArray(r.ingredients)),
+      'the phone sends its recipe list so a sleeping database does not block Ask AI');
     assert.match($('.ai-results').textContent, /Quick with eggs/);
     assert.match($('.ai-results').textContent, /Egg fried rice/);
     assert.match($('.ai-results').textContent, /29 AI requests left today/);
