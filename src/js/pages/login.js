@@ -1,6 +1,7 @@
 import { api, ApiError } from '../api.js';
 import { el, render } from '../dom.js';
-import { setRole } from '../session.js';
+import { setRole, setAiEnabled } from '../session.js';
+import { preloadIngredients } from '../cache.js';
 
 export function loginPage(container) {
   const input = el('input', {
@@ -18,6 +19,8 @@ export function loginPage(container) {
     try {
       const result = await api('login', { method: 'POST', body: { password: input.value }, redirectOn401: false });
       setRole(result.role);
+      preloadIngredients(api); // autofill ready straight after logging in
+      api('session', { quiet: true, redirectOn401: false }).then((s) => setAiEnabled(s.aiEnabled)).catch(() => {});
       input.value = '';
       location.hash = '#/';
     } catch (err) {

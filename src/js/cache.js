@@ -47,3 +47,13 @@ export function getPref(name) {
 export function setPref(name, value) {
   writeCache(`pref:${name}`, value);
 }
+
+/**
+ * Downloads the ingredient suggestions in the background and keeps them on the phone,
+ * so autofill is ready on every page. Pass the api() function (avoids an import cycle).
+ */
+export function preloadIngredients(api) {
+  return api('ingredients', { quiet: true, redirectOn401: false })
+    .then((res) => { writeCache(keys.ingredients, res.ingredients); return res.ingredients; })
+    .catch(() => null); // not logged in yet, or offline: suggestions are optional
+}

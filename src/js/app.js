@@ -8,7 +8,7 @@
 //   #/cook                  what can we cook? (ingredient matching + optional AI)
 import { api } from './api.js';
 import { el, render } from './dom.js';
-import { clearRecipeCache } from './cache.js';
+import { clearRecipeCache, preloadIngredients } from './cache.js';
 import { releaseScreen } from './wakelock.js';
 import { closeLightbox } from './lightbox.js';
 import { canEdit, setRole, onRoleChange, setAiEnabled } from './session.js';
@@ -68,7 +68,8 @@ window.addEventListener('hashchange', route);
 onRoleChange(() => { if (location.hash !== '#/login') route(); });
 route();
 
-// Confirm the role with the server in the background (the phone's copy may be out of date).
+// Confirm the role with the server in the background (the phone's copy may be out of date),
+// and fetch ingredient suggestions right away so autofill is ready everywhere.
 api('session', { quiet: true, redirectOn401: false })
-  .then((s) => { setAiEnabled(s.aiEnabled); setRole(s.role); })
+  .then((s) => { setAiEnabled(s.aiEnabled); setRole(s.role); preloadIngredients(api); })
   .catch(() => { /* not logged in: the page itself sends you to login */ });

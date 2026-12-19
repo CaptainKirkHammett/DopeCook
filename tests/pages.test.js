@@ -67,6 +67,7 @@ test('frontend pages render and talk to the API correctly', async (t) => {
 
   await t.test('list shows recipes and caches them', async () => {
     await go(dom, '#/');
+    assert.ok(calls.some((c) => c.url === '/api/session'), 'session checked on load');
     assert.match($('.recipe-grid').textContent, /Salmon soup/);
     assert.match($('.recipe-grid').textContent, /40 min · Soup/);
     assert.ok(dom.window.localStorage.getItem('dc:recipes:list'));
@@ -490,6 +491,19 @@ test('frontend pages render and talk to the API correctly', async (t) => {
     await go(dom, '#/');
     assert.equal($('#view-only').hidden, true);
     assert.ok($$('a').some((a) => a.textContent === '+ Add recipe'));
+  });
+
+  await t.test('ingredient suggestions are preloaded when the site opens', async () => {
+    const { preloadIngredients } = await import('../src/js/cache.js');
+    const { api } = await import('../src/js/api.js');
+    responses['GET /api/ingredients'] = [200, { ingredients: [{ Name: 'saffron', Unit: 'pinch', Uses: 1 }] }];
+    dom.window.localStorage.removeItem('dc:recipes:ingredients');
+    await preloadIngredients(api);
+    assert.deepEqual(JSON.parse(dom.window.localStorage.getItem('dc:recipes:ingredients')).map((i) => i.Name), ['saffron']);
+    responses['GET /api/ingredients'] = [401, { error: 'Not logged in' }];
+    const before = dom.window.location.hash;
+    assert.equal(await preloadIngredients(api), null, 'fails quietly when logged out');
+    assert.equal(dom.window.location.hash, before, 'no redirect from a background preload');
   });
 
   await t.test('401 sends you to login and clears the saved recipes', async () => {
