@@ -63,7 +63,7 @@ test('callChat sends a standard request and maps errors to friendly messages', a
 
 test('thinking models: room for the answer, fences stripped, cut-off answers explained', async () => {
   const { parseSuggestions, checkFinished, MAX_TOKENS, callChat } = await import('../api/src/lib/ai.js');
-  assert.ok(MAX_TOKENS >= 4000);
+  assert.ok(MAX_TOKENS >= 6000);
   const fenced = '```json\n{"familyMatches":[{"recipeId":1,"reason":"ok"}],"newIdeas":[]}\n```';
   assert.equal(parseSuggestions(fenced, [1]).familyMatches.length, 1);
   assert.throws(() => checkFinished('length'), /cut short/);
@@ -115,4 +115,15 @@ test('ideas describe the dish, not the cooking steps', async () => {
   assert.doesNotMatch(prompt, /"method"/);
   const out = parseSuggestions('{"familyMatches":[],"newIdeas":[{"title":"Dal","description":"Creamy, mildly spiced lentils.","ingredients":["lentil"]}]}', []);
   assert.equal(out.newIdeas[0].description, 'Creamy, mildly spiced lentils.');
+});
+
+test('ideas ask for the complete authentic ingredient list, rare ingredients included', async () => {
+  const { buildMessages, parseSuggestions } = await import('../api/src/lib/ai.js');
+  const prompt = buildMessages(['tofu'], [])[0].content;
+  assert.match(prompt, /complete authentic ingredient list \(up to 15 items\)/);
+  assert.match(prompt, /less common ingredients/);
+  assert.doesNotMatch(prompt, /at most 8 ingredients/);
+  const many = Array.from({ length: 18 }, (_, i) => `ing${i}`);
+  const out = parseSuggestions(JSON.stringify({ familyMatches: [], newIdeas: [{ title: 'X', ingredients: many }] }), []);
+  assert.equal(out.newIdeas[0].ingredients.length, 18 > 20 ? 20 : 18);
 });
