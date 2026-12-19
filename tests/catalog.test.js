@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { baseForms, guessLang, validateCatalogEdit, parseTranslations, resolveIngredient } from '../api/src/lib/catalog.js';
+import { baseForms, guessLang, validateCatalogEdit, parseTranslations, resolveIngredient, linkNames, planSideFixes } from '../api/src/lib/catalog.js';
 
 test('baseForms finds the dictionary form of common Finnish and English forms', () => {
   const has = (typed, base) => assert.ok(baseForms(typed).includes(base), `${typed} → ${base}: ${baseForms(typed)}`);
@@ -29,7 +29,13 @@ test('guessLang', () => {
   assert.equal(guessLang('vehnäjauho', 'en'), 'fi', 'ä means Finnish');
   assert.equal(guessLang('kermaa', 'en'), 'fi', 'partitive ending');
   assert.equal(guessLang('cream', 'en'), 'en');
-  assert.equal(guessLang('cream', 'fi'), 'fi', 'unknown words follow the language you typed in');
+  assert.equal(guessLang('cream', 'fi'), 'en', 'clearly English even when the interface is Finnish');
+  for (const w of ['chicken breast', 'smoked paprika', 'ground beef', 'coconut milk', 'heavy whipping cream', 'thyme', 'zucchini'])
+    assert.equal(guessLang(w, 'fi'), 'en', w);
+  for (const w of ['jauheliha', 'ruokakerma', 'kevätsipuli', 'porkkana', 'kurkku', 'kookosmaito', 'kanankoipi'])
+    assert.equal(guessLang(w, 'en'), 'fi', w);
+  assert.equal(guessLang('tofu', 'en'), 'en', "can't tell: the fallback decides");
+  assert.equal(guessLang('tofu', 'fi'), 'fi');
 });
 
 test('validateCatalogEdit needs at least one name', () => {
@@ -79,4 +85,37 @@ test('resolveIngredient links typed names to the catalog, in either language, or
   assert.equal(inserted.length, 2);
   assert.deepEqual(await resolveIngredient(newRequest, 'saffron', 'fi'), { catalogId: 100, nameLang: 'en' }, 'found, not created twice');
   assert.deepEqual(await resolveIngredient(newRequest, '  ', 'fi'), { catalogId: null, nameLang: null });
+});
+
+test('linkNames gives unknown names the language of the rest of the recipe', async () => {
+  const { newRequest, inserted } = fakeDb([
+    { IngredientId: 1, NameFi: 'kerma', NameEn: 'cream' },
+    { IngredientId: 2, NameFi: 'lohi', NameEn: 'salmon' },
+    { IngredientId: 3, NameFi: 'tilli', NameEn: 'dill' }
+  ]);
+  // An English recipe saved while the interface was in Finnish: "tofu" can't be told apart by spelling.
+  const out = await linkNames(newRequest, ['cream', 'salmon', 'dill', 'tofu', ''], 'fi');
+  assert.deepEqual(out.map((o) => o.nameLang), ['en', 'en', 'en', 'en', null]);
+  assert.equal(inserted[0].NameEn, 'tofu');
+  const fiRecipe = await linkNames(newRequest, ['kermaa', 'lohta', 'nori'], 'en');
+  assert.deepEqual(fiRecipe.map((o) => o.nameLang), ['fi', 'fi', 'fi']);
+  assert.equal(inserted[1].NameFi, 'nori');
+});
+
+test('planSideFixes moves English names that were saved as Finnish', () => {
+  const rows = [
+    { RecipeId: 1, CatalogId: 1, Name: 'cream', NameFi: 'kerma', NameEn: 'cream' },
+    { RecipeId: 1, CatalogId: 2, Name: 'salmon', NameFi: 'lohi', NameEn: 'salmon' },
+    { RecipeId: 1, CatalogId: 50, Name: 'tofu', NameFi: 'tofu', NameEn: null },              // English recipe → move
+    { RecipeId: 1, CatalogId: 51, Name: 'chicken breast', NameFi: 'chicken breast', NameEn: null }, // clear spelling
+    { RecipeId: 2, CatalogId: 1, Name: 'kermaa', NameFi: 'kerma', NameEn: 'cream' },
+    { RecipeId: 2, CatalogId: 52, Name: 'nori', NameFi: 'nori', NameEn: null },              // Finnish recipe → stays
+    { RecipeId: 2, CatalogId: 53, Name: 'jauheliha', NameFi: null, NameEn: 'jauheliha' }     // clearly Finnish → move
+  ];
+  assert.deepEqual(planSideFixes(rows).sort((a, b) => a.id - b.id), [
+    { id: 50, name: 'tofu', from: 'fi', to: 'en' },
+    { id: 51, name: 'chicken breast', from: 'fi', to: 'en' },
+    { id: 53, name: 'jauheliha', from: 'en', to: 'fi' }
+  ]);
+  assert.deepEqual(planSideFixes([]), []);
 });

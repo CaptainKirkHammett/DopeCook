@@ -2,19 +2,53 @@
 //   GET  /api/catalog                     all entries with use counts + how many recipe ingredients aren't linked
 //   PUT  /api/catalog/{id}                { nameFi, nameEn }  (409 with conflictId if a name belongs to another entry)
 //   POST /api/catalog/{id}/merge          { intoId }  moves recipe links to intoId, fills its blanks, deletes this entry
-//   POST /api/catalog/link-all            { lang }    links every not-yet-linked recipe ingredient
+//   POST /api/catalog/link-all            { lang }    links every not-yet-linked recipe ingredient (then fixes sides)
+//   POST /api/catalog/fix-sides                       moves one-language names that sit on the wrong side (FI↔EN)
 //   POST /api/catalog/translate           fills missing names with AI (up to 40 at a time)
 import { app } from '@azure/functions';
 import { requireAuth } from '../lib/auth.js';
 import { query, transaction, sql } from '../lib/db.js';
 import { serverError } from '../lib/respond.js';
 import { parseId } from '../lib/recipe.js';
-import { validateCatalogEdit, resolveIngredient, parseTranslations } from '../lib/catalog.js';
+import { validateCatalogEdit, linkNames, parseTranslations, planSideFixes } from '../lib/catalog.js';
 import { aiConfig, callChat, AiError } from '../lib/ai.js';
 
 const notFound = () => ({ status: 404, jsonBody: { error: 'Ingredient not found' } });
 async function readJson(request) {
   try { return await request.json(); } catch { return null; }
+}
+
+/** One row per recipe ingredient that is linked, for planSideFixes(). */
+async function linkedRows() {
+  const res = await query(
+    `SELECT i.RecipeId, i.CatalogId, i.Name, c.NameFi, c.NameEn
+     FROM dbo.RecipeIngredients i JOIN dbo.Ingredients c ON c.IngredientId = i.CatalogId`
+  );
+  return res.recordset;
+}
+
+/** Applies planSideFixes(): moves the name to the other column and updates the recipes' NameLang. */
+async function applySideFixes() {
+  let fixed = 0;
+  for (const f of planSideFixes(await linkedRows())) {
+    const moved = await transaction(async (newRequest) => {
+      const res = await newRequest().input('id', sql.Int, f.id).input('name', sql.NVarChar(200), f.name).query(
+        f.to === 'en'
+          ? `UPDATE dbo.Ingredients SET NameEn = NameFi, NameFi = NULL
+             WHERE IngredientId = @id AND NameEn IS NULL
+               AND NOT EXISTS (SELECT 1 FROM dbo.Ingredients x WHERE x.NameEn = @name)`
+          : `UPDATE dbo.Ingredients SET NameFi = NameEn, NameEn = NULL
+             WHERE IngredientId = @id AND NameFi IS NULL
+               AND NOT EXISTS (SELECT 1 FROM dbo.Ingredients x WHERE x.NameFi = @name)`
+      );
+      if (!res.rowsAffected[0]) return false;
+      await newRequest().input('id', sql.Int, f.id).input('lang', sql.Char(2), f.to)
+        .query('UPDATE dbo.RecipeIngredients SET NameLang = @lang WHERE CatalogId = @id');
+      return true;
+    });
+    if (moved) fixed += 1;
+  }
+  return fixed;
 }
 
 app.http('catalogList', {
@@ -30,9 +64,10 @@ app.http('catalogList', {
          ORDER BY COALESCE(c.NameFi, c.NameEn);
          SELECT COUNT(*) AS NotLinked FROM dbo.RecipeIngredients WHERE CatalogId IS NULL;`
       );
+      const fixable = planSideFixes(await linkedRows()).length;
       return {
         status: 200,
-        jsonBody: { ingredients: result.recordsets[0], notLinked: result.recordsets[1][0].NotLinked }
+        jsonBody: { ingredients: result.recordsets[0], notLinked: result.recordsets[1][0].NotLinked, fixable }
       };
     } catch (err) {
       return serverError(context, err);
@@ -114,19 +149,41 @@ app.http('catalogLinkAll', {
   handler: requireAuth(async (request, context) => {
     const lang = (await readJson(request))?.lang === 'en' ? 'en' : 'fi';
     try {
+      // Recipe by recipe, so names can take the language of the rest of their recipe.
       const rows = await query(
-        `SELECT TOP 2000 IngredientId AS RowId, Name FROM dbo.RecipeIngredients WHERE CatalogId IS NULL ORDER BY IngredientId`
+        `SELECT TOP 2000 IngredientId AS RowId, RecipeId, Name FROM dbo.RecipeIngredients
+         WHERE CatalogId IS NULL ORDER BY RecipeId, SortOrder`
       );
+      const byRecipe = new Map();
+      for (const r of rows.recordset) byRecipe.set(r.RecipeId, [...(byRecipe.get(r.RecipeId) || []), r]);
       let linked = 0;
-      for (const row of rows.recordset) {
+      for (const recipeRows of byRecipe.values()) {
         await transaction(async (newRequest) => {
-          const { catalogId, nameLang } = await resolveIngredient(newRequest, row.Name, lang);
-          await newRequest().input('row', sql.Int, row.RowId).input('c', sql.Int, catalogId).input('l', sql.Char(2), nameLang)
-            .query('UPDATE dbo.RecipeIngredients SET CatalogId = @c, NameLang = @l WHERE IngredientId = @row');
+          const links = await linkNames(newRequest, recipeRows.map((r) => r.Name), lang);
+          for (const [i, row] of recipeRows.entries()) {
+            if (!links[i].catalogId) continue;
+            await newRequest().input('row', sql.Int, row.RowId).input('c', sql.Int, links[i].catalogId)
+              .input('l', sql.Char(2), links[i].nameLang)
+              .query('UPDATE dbo.RecipeIngredients SET CatalogId = @c, NameLang = @l WHERE IngredientId = @row');
+            linked += 1;
+          }
         });
-        linked += 1;
       }
-      return { status: 200, jsonBody: { linked } };
+      const fixed = await applySideFixes();
+      return { status: 200, jsonBody: { linked, fixed } };
+    } catch (err) {
+      return serverError(context, err);
+    }
+  }, { write: true })
+});
+
+app.http('catalogFixSides', {
+  methods: ['POST'],
+  authLevel: 'anonymous',
+  route: 'catalog/fix-sides',
+  handler: requireAuth(async (request, context) => {
+    try {
+      return { status: 200, jsonBody: { fixed: await applySideFixes() } };
     } catch (err) {
       return serverError(context, err);
     }

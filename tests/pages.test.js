@@ -588,7 +588,7 @@ test('frontend pages render and talk to the API correctly', async (t) => {
   });
 
   await t.test('ingredients page: catalog names, save, merge on conflict, link and AI', async () => {
-    responses['GET /api/catalog'] = [200, { notLinked: 3, ingredients: [
+    responses['GET /api/catalog'] = [200, { notLinked: 3, fixable: 2, ingredients: [
       { IngredientId: 1, NameFi: 'kerma', NameEn: 'cream', Uses: 2 },
       { IngredientId: 2, NameFi: 'sahrami', NameEn: null, Uses: 1 },
       { IngredientId: 3, NameFi: null, NameEn: 'saffron', Uses: 0 }
@@ -599,6 +599,7 @@ test('frontend pages render and talk to the API correctly', async (t) => {
     assert.equal($$('.catalog-row').length, 3);
     assert.equal($$('.catalog-row.needs').length, 2);
     assert.match($('.catalog-tools').textContent, /Link existing recipes \(3 ingredients\)/);
+    assert.match($('.catalog-tools').textContent, /Fix language guesses \(2\)/);
     assert.doesNotMatch($('#app').textContent, /\bfalse\b|\bnull\b|\bundefined\b/);
 
     // "Needs translation" filter

@@ -7,7 +7,8 @@ import { photoUrl } from '../photo.js';
 import { canEdit } from '../session.js';
 import { filterRecipes, categoriesOf, isToTry } from '../search.js';
 import { canInstall, onInstallAvailability, promptInstall, isInstalled } from '../pwa.js';
-import { t } from '../i18n.js';
+import { t, currentLang } from '../i18n.js';
+import { termLabel } from '../terms.js';
 
 export function minutesLabel(recipe) {
   const total = (recipe.PrepMinutes || 0) + (recipe.CookMinutes || 0);
@@ -18,7 +19,7 @@ export function minutesLabel(recipe) {
 const filters = { query: '', category: '', toTryOnly: false };
 
 function recipeCard(recipe) {
-  const meta = [minutesLabel(recipe), recipe.Category].filter(Boolean).join(' · ');
+  const meta = [minutesLabel(recipe), recipe.Category && termLabel(recipe.Category, currentLang())].filter(Boolean).join(' · ');
   return el('li', { class: 'recipe-card' },
     el('a', { href: `#/recipes/${recipe.RecipeId}` },
       recipe.HasPhoto
@@ -75,7 +76,7 @@ function buildPage(container) {
       type: 'button', class: 'chip', 'aria-pressed': String(filters.category === value),
       onclick: () => { filters.category = filters.category === value && value ? '' : value; drawChips(); drawResults(); }
     }, label);
-    render(chips, toTryChip, ...(cats.length > 1 ? [chip(t('list.all'), ''), ...cats.map((c) => chip(c, c))] : []));
+    render(chips, toTryChip, ...(cats.length > 1 ? [chip(t('list.all'), ''), ...cats.map((c) => chip(termLabel(c, currentLang()), c))] : []));
   }
 
   function drawResults() {

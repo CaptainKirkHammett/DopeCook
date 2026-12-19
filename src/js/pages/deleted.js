@@ -4,7 +4,8 @@ import { api } from '../api.js';
 import { el, render } from '../dom.js';
 import { removeCache, keys } from '../cache.js';
 import { toast } from '../toast.js';
-import { t, localDate } from '../i18n.js';
+import { t, localDate, currentLang } from '../i18n.js';
+import { termLabel } from '../terms.js';
 
 function dateLabel(value) {
   if (!value) return '';
@@ -45,7 +46,7 @@ export async function deletedPage({ container, isActive }) {
           if (err.status !== 401) toast(err.message);
         }
       });
-      const meta = [r.Category, r.AddedBy && t('deleted.by', { name: r.AddedBy }), r.DeletedAt && t('deleted.at', { date: dateLabel(r.DeletedAt) })]
+      const meta = [r.Category && termLabel(r.Category, currentLang()), r.AddedBy && t('deleted.by', { name: r.AddedBy }), r.DeletedAt && t('deleted.at', { date: dateLabel(r.DeletedAt) })]
         .filter(Boolean).join(' · ');
       return el('li', { class: 'deleted-item' },
         el('div', {}, el('strong', {}, r.Title), meta && el('p', { class: 'muted small' }, meta)),

@@ -28,6 +28,7 @@ export async function ingredientsPage({ container, isActive }) {
   render(container, el('p', { class: 'status' }, t('common.loading')));
   let rows = [];
   let notLinked = 0;
+  let fixable = 0;
   const filters = { query: '', missingOnly: false };
 
   const tools = el('div', { class: 'catalog-tools' });
@@ -43,6 +44,7 @@ export async function ingredientsPage({ container, isActive }) {
     const res = await api('catalog');
     rows = Array.isArray(res?.ingredients) ? res.ingredients : [];
     notLinked = Number(res?.notLinked) || 0;
+    fixable = Number(res?.fixable) || 0;
   }
 
   async function reload() {
@@ -61,6 +63,15 @@ export async function ingredientsPage({ container, isActive }) {
         await reload();
       } catch (err) { e.target.disabled = false; if (err.status !== 401) toast(err.message); }
     } }, t('ingredients.linkAll', { n: notLinked }));
+    const fixButton = fixable > 0 && el('button', { type: 'button', class: 'btn btn-quiet', onclick: async (e) => {
+      e.target.disabled = true;
+      try {
+        const { fixed } = await api('catalog/fix-sides', { method: 'POST', body: {} });
+        forgetCopies();
+        toast(t('ingredients.fixed', { n: fixed }));
+        await reload();
+      } catch (err) { e.target.disabled = false; if (err.status !== 401) toast(err.message); }
+    } }, t('ingredients.fixSides', { n: fixable }));
     const aiButton = isAiEnabled() && missing > 0 && el('button', { type: 'button', class: 'btn btn-quiet', onclick: async (e) => {
       e.target.disabled = true;
       e.target.textContent = t('ingredients.translating');
@@ -74,7 +85,7 @@ export async function ingredientsPage({ container, isActive }) {
         drawTools();
       }
     } }, t('ingredients.translateAi'));
-    render(tools, linkButton, aiButton);
+    render(tools, linkButton, fixButton, aiButton);
     render(chips,
       el('button', { type: 'button', class: 'chip', 'aria-pressed': String(!filters.missingOnly),
         onclick: () => { filters.missingOnly = false; drawAll(); } }, t('list.all')),

@@ -12,7 +12,7 @@ import { requireAuth } from '../lib/auth.js';
 import { query, transaction, sql } from '../lib/db.js';
 import { serverError } from '../lib/respond.js';
 import { validateRecipe, parseId } from '../lib/recipe.js';
-import { resolveIngredient } from '../lib/catalog.js';
+import { linkNames } from '../lib/catalog.js';
 
 const notFound = () => ({ status: 404, jsonBody: { error: 'Recipe not found' } });
 const badRequest = (errors) => ({ status: 400, jsonBody: { error: errors.join('. '), errors } });
@@ -123,8 +123,9 @@ async function writeChildren(newRequest, id, recipe, lang) {
     `DELETE FROM dbo.RecipeIngredients WHERE RecipeId = @id;
      DELETE FROM dbo.RecipeSteps WHERE RecipeId = @id;`
   );
+  const links = await linkNames(newRequest, recipe.ingredients.map((i) => i.name), lang);
   for (const [index, ing] of recipe.ingredients.entries()) {
-    const { catalogId, nameLang } = await resolveIngredient(newRequest, ing.name, lang);
+    const { catalogId, nameLang } = links[index];
     await newRequest()
       .input('catalogId', sql.Int, catalogId)
       .input('nameLang', sql.Char(2), nameLang)

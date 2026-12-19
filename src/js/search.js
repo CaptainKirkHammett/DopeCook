@@ -1,34 +1,42 @@
 // Searching and filtering the recipe list on the phone (instant, works while the database sleeps).
 // Pure functions, unit-tested.
 
-/** Lowercase and strip accents, so "creme" finds "crème" (ä/ö count as a/o too). */
-export function normalize(text) {
-  return String(text ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
-}
+import { normalize } from './search-normalize.js';
+import { termKey, searchAliases } from './terms.js';
+
+export { normalize };
 
 /** All words must appear somewhere in the title, category, tags or ingredient names. */
 export function matchesQuery(recipe, query) {
   const words = normalize(query).split(/\s+/).filter(Boolean);
   if (!words.length) return true;
-  const haystack = normalize([recipe.Title, recipe.Category, recipe.Tags, recipe.IngredientNames].filter(Boolean).join(' | '));
+  // Known categories/tags also match in the other language ("soup" finds "Keitto").
+  const haystack = normalize([recipe.Title, recipe.Category, recipe.Tags, recipe.IngredientNames,
+    ...searchAliases(recipe.Category, recipe.Tags)].filter(Boolean).join(' | '));
   return words.every((w) => haystack.includes(w));
 }
 
 export function filterRecipes(recipes, { query = '', category = '', toTryOnly = false } = {}) {
-  const cat = normalize(category);
-  return recipes.filter((r) => (!cat || normalize(r.Category) === cat)
+  const cat = category ? termKey(category) : '';
+  return recipes.filter((r) => (!cat || termKey(r.Category) === cat)
     && (!toTryOnly || isToTry(r))
     && matchesQuery(r, query));
 }
 
-/** Categories present in the list, most common first (ties alphabetical). */
+/**
+ * Categories present in the list, most common first (ties alphabetical).
+ * "Soup" and "Keitto" count as one (first spelling kept; show it with termLabel()).
+ */
 export function categoriesOf(recipes) {
-  const counts = new Map();
+  const groups = new Map(); // key → { name, n }
   for (const r of recipes) {
     const c = String(r.Category ?? '').trim();
-    if (c) counts.set(c, (counts.get(c) || 0) + 1);
+    if (!c) continue;
+    const g = groups.get(termKey(c)) || { name: c, n: 0 };
+    g.n += 1;
+    groups.set(termKey(c), g);
   }
-  return [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([c]) => c);
+  return [...groups.values()].sort((a, b) => b.n - a.n || a.name.localeCompare(b.name)).map((g) => g.name);
 }
 
 /** Recipes count as cooked unless explicitly marked "to try" (older saved copies have no flag). */
