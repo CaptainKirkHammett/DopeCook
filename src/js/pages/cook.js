@@ -8,7 +8,7 @@ import { matchRecipes, splitTyped, ingredientList, shoppingList } from '../match
 import { copyLines } from '../clipboard.js';
 import { toast } from '../toast.js';
 import { canEdit, isAiEnabled } from '../session.js';
-import { normalize } from '../search.js';
+import { normalize, isToTry } from '../search.js';
 
 /**
  * Suggestions for the "what do you have" box: ingredient names from the server (most used first),
@@ -48,7 +48,7 @@ function matchCard(m, selected, onToggle) {
   return el('li', { class: `match-card${selected.has(recipe.RecipeId) ? ' picked' : ''}` },
     el('a', { href: `#/recipes/${recipe.RecipeId}` },
       el('div', { class: 'match-head' },
-        el('h3', {}, recipe.Title),
+        el('h3', {}, recipe.Title, isToTry(recipe) && el('span', { class: 'to-try-badge' }, 'To try')),
         el('span', { class: 'match-count' }, `${have}/${total}`)
       ),
       bar,

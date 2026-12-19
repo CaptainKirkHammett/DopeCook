@@ -356,6 +356,7 @@ test('frontend pages render and talk to the API correctly', async (t) => {
     assert.equal($('#f-title').value, 'Egg fried rice');
     assert.deepEqual($$('.ingredient-row .name').map((i) => i.value), ['eggs', 'rice', 'soy sauce']);
     assert.equal($('.step-row textarea').value, 'Fry rice, add eggs.');
+    assert.equal($$('input[name="tried"]').find((r) => r.value === 'no').checked, true, 'saved ideas start as "to try"');
     await go(dom, '#/recipes/new');
     assert.equal($('#f-title').value, '', 'the draft is used only once');
 
@@ -368,6 +369,53 @@ test('frontend pages render and talk to the API correctly', async (t) => {
     assert.match($('.ai-results').textContent, /limit is used up/);
     assert.ok($$('.match-card').length > 0, 'matches still shown');
     setAiEnabled(false);
+  });
+
+  await t.test('cooked / to try: badge, filter chip, one-tap "we cooked it", form choice', async () => {
+    const { setRole } = await import('../src/js/session.js');
+    setRole('editor');
+    responses['GET /api/recipes'] = [200, { recipes: [
+      { RecipeId: 7, Title: 'Salmon soup', Category: 'Soup', Tried: true },
+      { RecipeId: 11, Title: 'Kimchi stew', Category: 'Soup', Tried: false }
+    ] }];
+    responses['GET /api/recipes/11'] = [200, { recipe: { ...sampleRecipe, RecipeId: 11, Title: 'Kimchi stew', Tried: false } }];
+    responses['POST /api/recipes/11/tried'] = [200, { ok: true, tried: true }];
+    responses['PUT /api/recipes/11'] = [200, { recipeId: 11 }];
+
+    await go(dom, '#/');
+    const cards = $$('.recipe-card');
+    assert.equal(cards[0].querySelector('.to-try-badge'), null);
+    assert.match(cards[1].querySelector('.to-try-badge').textContent, /To try/);
+    const chip = $$('.chip').find((b) => /To try/.test(b.textContent));
+    chip.click();
+    assert.deepEqual($$('.recipe-card h3').map((h) => h.textContent), ['Kimchi stew']);
+    $$('.chip').find((b) => /To try/.test(b.textContent)).click();
+
+    await go(dom, '#/recipes/11');
+    assert.match($('.to-try-line').textContent, /not cooked yet/);
+    $('.mark-cooked').click();
+    await tick();
+    const sent = calls.filter((c) => c.url === '/api/recipes/11/tried').pop();
+    assert.deepEqual(sent.body, { tried: true });
+    assert.equal($('.to-try-line'), null, 'badge gone after marking as cooked');
+
+    responses['GET /api/recipes/11'] = [200, { recipe: { ...sampleRecipe, RecipeId: 11, Title: 'Kimchi stew', Tried: false } }];
+    await go(dom, '#/recipes/11/edit');
+    await tick();
+    const radios = $$('input[name="tried"]');
+    assert.equal(radios.find((r) => r.value === 'no').checked, true);
+    radios.find((r) => r.value === 'yes').checked = true;
+    radios.find((r) => r.value === 'yes').dispatchEvent(new dom.window.Event('change'));
+    $('form').dispatchEvent(new dom.window.Event('submit', { cancelable: true }));
+    await tick(30);
+    assert.equal(calls.filter((c) => c.method === 'PUT' && c.url === '/api/recipes/11').pop().body.tried, true);
+
+    // viewers see the badge but not the button
+    setRole('viewer');
+    await go(dom, '#/recipes/11');
+    assert.ok($('.to-try-badge'));
+    assert.equal($('.mark-cooked'), null);
+    setRole('editor');
   });
 
   await t.test('no stray false/null text on any page', async () => {

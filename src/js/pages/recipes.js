@@ -5,7 +5,7 @@ import { el, render } from '../dom.js';
 import { readCache, writeCache, keys } from '../cache.js';
 import { photoUrl } from '../photo.js';
 import { canEdit } from '../session.js';
-import { filterRecipes, categoriesOf } from '../search.js';
+import { filterRecipes, categoriesOf, isToTry } from '../search.js';
 import { canInstall, onInstallAvailability, promptInstall, isInstalled } from '../pwa.js';
 
 export function minutesLabel(recipe) {
@@ -14,7 +14,7 @@ export function minutesLabel(recipe) {
 }
 
 // Kept while you move between pages, so "back" returns to the same search.
-const filters = { query: '', category: '' };
+const filters = { query: '', category: '', toTryOnly: false };
 
 function recipeCard(recipe) {
   const meta = [minutesLabel(recipe), recipe.Category].filter(Boolean).join(' · ');
@@ -25,7 +25,10 @@ function recipeCard(recipe) {
         : el('div', { class: 'card-photo card-photo-empty', 'aria-hidden': 'true' }),
       el('div', { class: 'card-body' },
         el('h3', {}, recipe.Title),
-        meta && el('p', { class: 'muted' }, meta)
+        (meta || isToTry(recipe)) && el('p', { class: 'muted' },
+          isToTry(recipe) && el('span', { class: 'to-try-badge' }, 'To try'),
+          isToTry(recipe) && meta && ' ',
+          meta)
       )
     )
   );
@@ -61,11 +64,17 @@ function buildPage(container) {
   function drawChips() {
     const cats = categoriesOf(recipes);
     if (filters.category && !cats.includes(filters.category)) filters.category = '';
+    const anyToTry = recipes.some(isToTry);
+    if (!anyToTry) filters.toTryOnly = false;
+    const toTryChip = anyToTry && el('button', {
+      type: 'button', class: 'chip chip-to-try', 'aria-pressed': String(filters.toTryOnly),
+      onclick: () => { filters.toTryOnly = !filters.toTryOnly; drawChips(); drawResults(); }
+    }, '🧪 To try');
     const chip = (label, value) => el('button', {
       type: 'button', class: 'chip', 'aria-pressed': String(filters.category === value),
       onclick: () => { filters.category = filters.category === value && value ? '' : value; drawChips(); drawResults(); }
     }, label);
-    render(chips, ...(cats.length > 1 ? [chip('All', ''), ...cats.map((c) => chip(c, c))] : []));
+    render(chips, toTryChip, ...(cats.length > 1 ? [chip('All', ''), ...cats.map((c) => chip(c, c))] : []));
   }
 
   function drawResults() {
@@ -79,14 +88,14 @@ function buildPage(container) {
     }
     controls.hidden = false;
     const shown = filterRecipes(recipes, filters);
-    const filtering = Boolean(filters.query.trim() || filters.category);
+    const filtering = Boolean(filters.query.trim() || filters.category || filters.toTryOnly);
     count.textContent = filtering ? `${shown.length} of ${recipes.length} recipes` : '';
     if (!shown.length) {
       render(results, el('section', { class: 'card empty' },
         el('h2', {}, 'Nothing found'),
         el('p', {}, 'Try another word, or ',
           el('button', { type: 'button', class: 'link-button', onclick: () => {
-            filters.query = ''; filters.category = ''; search.value = ''; drawChips(); drawResults();
+            filters.query = ''; filters.category = ''; filters.toTryOnly = false; search.value = ''; drawChips(); drawResults();
           } }, 'clear the search'), '.')
       ));
       return;

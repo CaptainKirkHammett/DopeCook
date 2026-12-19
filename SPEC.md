@@ -79,6 +79,7 @@ Recipes
   CookMinutes     INT NULL
   Category        NVARCHAR(50) NULL            -- e.g. Main, Soup, Baking, Dessert
   Tags            NVARCHAR(400) NULL           -- comma-separated, simple
+  Tried           BIT NOT NULL DEFAULT 1       -- 1 = cooked, 0 = new, to try (003_tried_status.sql)
   AddedBy         NVARCHAR(100) NULL           -- free text name, remembered on the device
   IsHidden        BIT NOT NULL DEFAULT 0       -- soft delete
   CreatedAt       DATETIME2 DEFAULT SYSUTCDATETIME()
@@ -224,6 +225,7 @@ Schema lives in `db/migrations/NNN_description.sql`, applied by hand in the Azur
 | POST | `/recipes/{id}/hide` | Soft delete |
 | POST | `/recipes/{id}/unhide` | Restore |
 | GET | `/ingredients` | Ingredient names used before (+ usual unit), for autofill in the form |
+| POST | `/recipes/{id}/tried` | Mark as cooked (`{ tried: true }`) or to try |
 | GET | `/deleted-recipes` | Recently deleted (hidden) recipes, for the restore page |
 | POST | `/recipes/{id}/photos` | Add a photo (max 10; first one becomes the cover) |
 | GET | `/recipe-photos/{photoId}` | One photo's bytes |

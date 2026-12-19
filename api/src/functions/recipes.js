@@ -6,6 +6,7 @@
 //   POST /api/recipes/{id}/hide      soft delete ("Delete" in the UI)
 //   POST /api/recipes/{id}/unhide    restore
 //   GET  /api/deleted-recipes        recently deleted (hidden) recipes, newest first
+//   POST /api/recipes/{id}/tried     { tried: true|false } — mark as cooked / to try
 import { app } from '@azure/functions';
 import { requireAuth } from '../lib/auth.js';
 import { query, transaction, sql } from '../lib/db.js';
@@ -29,7 +30,7 @@ app.http('recipesList', {
       const category = (request.query.get('category') || '').trim().slice(0, 50);
 
       const result = await query(
-        `SELECT r.RecipeId, r.Title, r.Category, r.Tags, r.PrepMinutes, r.CookMinutes, r.BaseServings,
+        `SELECT r.RecipeId, r.Title, r.Category, r.Tags, r.PrepMinutes, r.CookMinutes, r.BaseServings, r.Tried,
                 -- ingredient names, so the phone can search them without another request
                 (SELECT STRING_AGG(CAST(i.Name AS NVARCHAR(MAX)), N' | ')
                  FROM dbo.RecipeIngredients i WHERE i.RecipeId = r.RecipeId) AS IngredientNames,
@@ -65,7 +66,7 @@ app.http('recipesGet', {
       // One round trip, three result sets.
       const result = await query(
         `SELECT r.RecipeId, r.Title, r.Description, r.BaseServings, r.PrepMinutes, r.CookMinutes,
-                r.Category, r.Tags, r.AddedBy, r.IsHidden, r.CreatedAt, r.UpdatedAt,
+                r.Category, r.Tags, r.AddedBy, r.IsHidden, r.Tried, r.CreatedAt, r.UpdatedAt,
                 CAST(CASE WHEN p.RecipeId IS NULL THEN 0 ELSE 1 END AS BIT) AS HasPhoto,
                 p.UploadedAt AS PhotoUpdatedAt
          FROM dbo.Recipes r
@@ -137,7 +138,8 @@ function bindRecipe(request, r) {
     .input('cook', sql.Int, r.cookMinutes)
     .input('category', sql.NVarChar(50), r.category)
     .input('tags', sql.NVarChar(400), r.tags)
-    .input('addedBy', sql.NVarChar(100), r.addedBy);
+    .input('addedBy', sql.NVarChar(100), r.addedBy)
+    .input('tried', sql.Bit, r.tried);
 }
 
 app.http('recipesCreate', {
@@ -150,9 +152,9 @@ app.http('recipesCreate', {
     try {
       const id = await transaction(async (newRequest) => {
         const inserted = await bindRecipe(newRequest(), value).query(
-          `INSERT INTO dbo.Recipes (Title, Description, BaseServings, PrepMinutes, CookMinutes, Category, Tags, AddedBy)
+          `INSERT INTO dbo.Recipes (Title, Description, BaseServings, PrepMinutes, CookMinutes, Category, Tags, AddedBy, Tried)
            OUTPUT INSERTED.RecipeId
-           VALUES (@title, @description, @baseServings, @prep, @cook, @category, @tags, @addedBy)`
+           VALUES (@title, @description, @baseServings, @prep, @cook, @category, @tags, @addedBy, @tried)`
         );
         const newId = inserted.recordset[0].RecipeId;
         await writeChildren(newRequest, newId, value);
@@ -180,7 +182,7 @@ app.http('recipesUpdate', {
           `UPDATE dbo.Recipes
            SET Title = @title, Description = @description, BaseServings = @baseServings,
                PrepMinutes = @prep, CookMinutes = @cook, Category = @category, Tags = @tags,
-               AddedBy = @addedBy, UpdatedAt = SYSUTCDATETIME()
+               AddedBy = @addedBy, Tried = @tried, UpdatedAt = SYSUTCDATETIME()
            WHERE RecipeId = @id`
         );
         if (updated.rowsAffected[0] === 0) return false;
@@ -232,4 +234,25 @@ app.http('recipesDeleted', {
       return serverError(context, err);
     }
   })
+});
+
+app.http('recipesTried', {
+  methods: ['POST'],
+  authLevel: 'anonymous',
+  route: 'recipes/{id}/tried',
+  handler: requireAuth(async (request, context) => {
+    const id = parseId(request.params.id);
+    if (!id) return notFound();
+    const body = await readJson(request);
+    const tried = body?.tried !== false;
+    try {
+      const result = await query(
+        'UPDATE dbo.Recipes SET Tried = @tried, UpdatedAt = SYSUTCDATETIME() WHERE RecipeId = @id',
+        (r) => r.input('id', sql.Int, id).input('tried', sql.Bit, tried)
+      );
+      return result.rowsAffected[0] ? { status: 200, jsonBody: { ok: true, tried } } : notFound();
+    } catch (err) {
+      return serverError(context, err);
+    }
+  }, { write: true })
 });

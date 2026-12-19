@@ -63,3 +63,9 @@ test('parseId accepts only positive integers', () => {
     assert.equal(parseId(bad), null, String(bad));
   }
 });
+
+test('tried: defaults to cooked, can be set to "to try"', () => {
+  assert.equal(validateRecipe(valid).value.tried, true, 'missing = cooked');
+  assert.equal(validateRecipe({ ...valid, tried: false }).value.tried, false);
+  assert.equal(validateRecipe({ ...valid, tried: true }).value.tried, true);
+});

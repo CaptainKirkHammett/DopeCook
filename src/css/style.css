@@ -678,3 +678,29 @@ input[type="search"]::-webkit-search-cancel-button { filter: invert(1); }
 
 /* ---- Install as an app ---- */
 .install-box { display: flex; justify-content: center; margin-top: 1.5rem; }
+
+/* ---- Cooked / To try ---- */
+.to-try-badge {
+  display: inline-block;
+  padding: 0.05rem 0.45rem;
+  border: 2px solid #000;
+  border-radius: 8px;
+  background: var(--neon-yellow);
+  color: #000;
+  font-family: 'Orbitron', sans-serif;
+  font-size: 0.6rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  vertical-align: middle;
+  text-shadow: none;
+}
+.match-head .to-try-badge { margin-left: 0.5rem; }
+.to-try-line { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin: 0 0 0.5rem; }
+.to-try-line .mark-cooked { margin-left: auto; }
+.chip-to-try { color: var(--neon-yellow); box-shadow: 0 0 0 2px rgba(255, 255, 0, 0.5), 0 2px 0 #000; }
+.chip-to-try[aria-pressed="true"] { background: var(--neon-yellow); color: #000; }
+.tried-field { border: 2px solid rgba(0, 240, 255, 0.35); border-radius: 12px; padding: 0.5rem 0.8rem 0.7rem; margin: 0; display: flex; flex-wrap: wrap; gap: 0.4rem 1.25rem; }
+.tried-field legend { padding: 0 0.3rem; font-weight: 700; color: var(--muted); font-size: 0.9rem; }
+.radio { font-weight: 400; color: var(--text); display: inline-flex; align-items: center; gap: 0.3rem; min-height: 36px; }
+.radio input { width: 1.15rem; height: 1.15rem; accent-color: var(--neon-green); }

@@ -10,9 +10,25 @@ import { toast } from '../toast.js';
 import { photoUrl, photoItemUrl } from '../photo.js';
 import { openLightbox } from '../lightbox.js';
 import { canEdit } from '../session.js';
+import { isToTry } from '../search.js';
 import { minutesLabel } from './recipes.js';
 
 const MAX_SERVINGS = 200;
+
+async function markCooked(r, button) {
+  button.disabled = true;
+  try {
+    await api(`recipes/${r.RecipeId}/tried`, { method: 'POST', body: { tried: true } });
+    r.Tried = true;
+    writeCache(keys.recipe(r.RecipeId), r);
+    removeCache(keys.list);
+    button.closest('.to-try-line')?.remove();
+    toast('Marked as cooked ✓');
+  } catch (err) {
+    button.disabled = false;
+    if (err.status !== 401) toast(err.message);
+  }
+}
 
 async function deleteRecipe(id) {
   if (!confirm('Delete this recipe? You can restore it later from "Recently deleted".')) return;
@@ -165,6 +181,11 @@ function view(r, state, { updating = false } = {}) {
   const parts = [
     el('p', { class: 'back' }, el('a', { href: '#/' }, '← All recipes'),
       updating && el('span', { class: 'muted small' }, ' Updating…')),
+    isToTry(r) && el('p', { class: 'to-try-line' },
+      el('span', { class: 'to-try-badge' }, 'To try'),
+      el('span', { class: 'muted small' }, ' New recipe — not cooked yet'),
+      canEdit() && el('button', { type: 'button', class: 'btn btn-primary btn-compact mark-cooked',
+        onclick: (e) => markCooked(r, e.currentTarget) }, '✓ We cooked it')),
     el('h2', {}, r.Title),
     meta && el('p', { class: 'muted' }, meta),
     r.Description && el('p', {}, r.Description),

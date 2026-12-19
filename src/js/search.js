@@ -14,9 +14,11 @@ export function matchesQuery(recipe, query) {
   return words.every((w) => haystack.includes(w));
 }
 
-export function filterRecipes(recipes, { query = '', category = '' } = {}) {
+export function filterRecipes(recipes, { query = '', category = '', toTryOnly = false } = {}) {
   const cat = normalize(category);
-  return recipes.filter((r) => (!cat || normalize(r.Category) === cat) && matchesQuery(r, query));
+  return recipes.filter((r) => (!cat || normalize(r.Category) === cat)
+    && (!toTryOnly || isToTry(r))
+    && matchesQuery(r, query));
 }
 
 /** Categories present in the list, most common first (ties alphabetical). */
@@ -28,3 +30,6 @@ export function categoriesOf(recipes) {
   }
   return [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([c]) => c);
 }
+
+/** Recipes count as cooked unless explicitly marked "to try" (older saved copies have no flag). */
+export const isToTry = (recipe) => recipe.Tried === false || recipe.Tried === 0;

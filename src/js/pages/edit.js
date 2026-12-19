@@ -42,7 +42,7 @@ function toState(r) {
   if (!r) {
     return {
       title: '', description: '', baseServings: '4', prepMinutes: '', cookMinutes: '',
-      category: '', tags: '', addedBy: getPref('addedBy') || '',
+      category: '', tags: '', addedBy: getPref('addedBy') || '', tried: true,
       ingredients: [emptyIngredient(), emptyIngredient(), emptyIngredient()],
       steps: [''],
       photos: { items: [], removed: [], coverKey: null, coverTouched: false }
@@ -57,6 +57,7 @@ function toState(r) {
     category: r.Category || '',
     tags: r.Tags || '',
     addedBy: r.AddedBy || getPref('addedBy') || '',
+    tried: !(r.Tried === false || r.Tried === 0),
     ingredients: r.ingredients.length
       ? r.ingredients.map((i) => ({
         quantity: formatQuantity(i.Quantity), unit: i.Unit || '', name: i.Name, note: i.Note || '', scales: i.Scales
@@ -187,6 +188,20 @@ async function savePhotos(recipeId, ps, message) {
   return problems;
 }
 
+/** "Have we cooked this?" — two choices. */
+function triedField(state, onDirty) {
+  const option = (value, label) => {
+    const input = el('input', { type: 'radio', name: 'tried', value: value ? 'yes' : 'no', checked: state.tried === value });
+    input.addEventListener('change', () => { if (input.checked) { state.tried = value; onDirty(); } });
+    return el('label', { class: 'radio' }, input, ` ${label}`);
+  };
+  return el('fieldset', { class: 'tried-field' },
+    el('legend', {}, 'Status'),
+    option(true, "We've cooked it"),
+    option(false, '🧪 New — to try')
+  );
+}
+
 function move(list, index, delta) {
   const target = index + delta;
   if (target < 0 || target >= list.length) return;
@@ -289,7 +304,7 @@ function buildForm(container, { id, state, onDirty }) {
     const body = {
       title: state.title, description: state.description, baseServings: servings,
       prepMinutes: state.prepMinutes, cookMinutes: state.cookMinutes,
-      category: state.category, tags: state.tags, addedBy: state.addedBy,
+      category: state.category, tags: state.tags, addedBy: state.addedBy, tried: state.tried,
       ingredients, steps: state.steps
     };
 
@@ -330,6 +345,7 @@ function buildForm(container, { id, state, onDirty }) {
       field('f-addedBy', 'Added by', textInput('addedBy', { autocomplete: 'name' }))
     ),
     field('f-tags', 'Tags (comma separated)', textInput('tags')),
+    triedField(state, onDirty),
     el('h3', {}, 'Photos'),
     photoField(state, onDirty),
     el('h3', {}, 'Ingredients'),
@@ -367,6 +383,7 @@ function withDraft(state) {
     ...state,
     title: draft.title || '',
     description: draft.description || '',
+    tried: false, // saved ideas are new recipes, still to try
     ingredients: draft.ingredients?.length
       ? draft.ingredients.map((i) => ({ ...emptyIngredient(), name: String(i.name || '') }))
       : state.ingredients,

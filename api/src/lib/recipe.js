@@ -80,6 +80,8 @@ export function validateRecipe(body) {
       category: text(body.category, LIMITS.category),
       tags: text(body.tags, LIMITS.tags),
       addedBy: text(body.addedBy, LIMITS.addedBy),
+      // true = the family has cooked it; false = new recipe, still to try. Missing = cooked.
+      tried: body.tried !== false,
       ingredients,
       steps
     }

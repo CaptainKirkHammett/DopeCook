@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { normalize, matchesQuery, filterRecipes, categoriesOf } from '../src/js/search.js';
+import { normalize, matchesQuery, filterRecipes, categoriesOf, isToTry } from '../src/js/search.js';
 
 const recipes = [
   { RecipeId: 1, Title: 'Salmon soup', Category: 'Soup', Tags: 'fish, winter', IngredientNames: 'salmon | potatoes | cream | dill' },
@@ -36,4 +36,11 @@ test('category filter, alone and with search', () => {
 test('categoriesOf lists categories present, most common first', () => {
   assert.deepEqual(categoriesOf(recipes), ['Soup', 'Baking', 'Dessert']);
   assert.deepEqual(categoriesOf([]), []);
+});
+
+test('to-try filter; recipes without the flag count as cooked', () => {
+  const list = [{ RecipeId: 1, Title: 'A', Tried: false }, { RecipeId: 2, Title: 'B', Tried: true }, { RecipeId: 3, Title: 'C' }];
+  assert.deepEqual(list.map(isToTry), [true, false, false]);
+  assert.deepEqual(filterRecipes(list, { toTryOnly: true }).map((r) => r.RecipeId), [1]);
+  assert.deepEqual(filterRecipes(list, {}).map((r) => r.RecipeId), [1, 2, 3]);
 });
