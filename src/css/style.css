@@ -755,3 +755,4 @@ input[type="search"]::-webkit-search-cancel-button { filter: invert(1); }
 .have-clear svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .have-clear button:hover, .have-clear button:focus-visible { background: var(--neon-yellow); }
 .own-head { margin-top: 0.9rem; }
+.own-head + #own-recipes { margin-top: 0.75rem; }
