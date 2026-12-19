@@ -87,6 +87,7 @@ function buildPage(container) {
   render(container,
     el('div', { class: 'page-actions' },
       canEdit() && el('a', { class: 'btn btn-primary', href: '#/recipes/new' }, '+ Add recipe'),
+      el('a', { class: 'btn btn-quiet', href: '#/cook' }, 'What can we cook?'),
       status
     ),
     controls,

@@ -6,6 +6,7 @@ import {
 } from '../lib/auth.js';
 import { query, sql } from '../lib/db.js';
 import { serverError } from '../lib/respond.js';
+import { aiConfig } from '../lib/ai.js';
 
 const MAX_FAILURES = 10;
 const WINDOW_MINUTES = 15;
@@ -66,5 +67,8 @@ app.http('session', {
   methods: ['GET'],
   authLevel: 'anonymous',
   route: 'session',
-  handler: requireAuth(async (request, context, { role }) => ({ status: 200, jsonBody: { ok: true, role } }))
+  handler: requireAuth(async (request, context, { role }) => ({
+    status: 200,
+    jsonBody: { ok: true, role, aiEnabled: Boolean(aiConfig()) }
+  }))
 });

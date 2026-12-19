@@ -20,3 +20,11 @@ export function setRole(next) {
 export function onRoleChange(fn) {
   listeners.add(fn);
 }
+
+// Whether the server has an AI provider configured (from /api/session).
+let aiEnabled = getPref('aiEnabled') === true;
+export const isAiEnabled = () => aiEnabled;
+export function setAiEnabled(value) {
+  aiEnabled = Boolean(value);
+  setPref('aiEnabled', aiEnabled);
+}

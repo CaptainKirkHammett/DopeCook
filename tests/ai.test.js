@@ -1,0 +1,62 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { aiConfig, buildMessages, parseSuggestions, callChat, AiError, MAX_RECIPES_IN_PROMPT } from '../api/src/lib/ai.js';
+
+test('aiConfig needs all three settings', () => {
+  assert.equal(aiConfig({}), null);
+  assert.equal(aiConfig({ AI_ENDPOINT: 'x', AI_API_KEY: 'k' }), null);
+  assert.deepEqual(aiConfig({ AI_ENDPOINT: 'x', AI_API_KEY: 'k', AI_MODEL: 'm' }), { endpoint: 'x', key: 'k', model: 'm' });
+});
+
+test('buildMessages: compact list, basics dropped, no personal data', () => {
+  const recipes = [{ id: 7, title: 'Salmon soup', ingredients: ['salmon', 'cream', 'salt', 'Water'] }];
+  const [system, user] = buildMessages(['salmon', 'leek'], recipes);
+  assert.equal(system.role, 'system');
+  assert.match(system.content, /JSON only/);
+  assert.match(user.content, /Ingredients we have: salmon, leek/);
+  assert.match(user.content, /7 \| Salmon soup \| salmon, cream$/m);
+});
+
+test('buildMessages limits the prompt to the best-matching recipes', () => {
+  const recipes = Array.from({ length: 300 }, (_, i) => ({ id: i + 1, title: `R${i + 1}`, ingredients: i === 299 ? ['tofu'] : ['beef'] }));
+  const [, user] = buildMessages(['tofu'], recipes);
+  const lines = user.content.split('\n').filter((l) => /^\d+ \|/.test(l));
+  assert.equal(lines.length, MAX_RECIPES_IN_PROMPT);
+  assert.equal(lines[0], '300 | R300 | tofu', 'the recipe that matches is kept, first');
+});
+
+test('parseSuggestions keeps only valid parts, even inside code fences', () => {
+  const answer = 'Sure!\n```json\n' + JSON.stringify({
+    familyMatches: [{ recipeId: 7, reason: 'You have salmon' }, { recipeId: 999, reason: 'made up' }, { recipeId: 7, reason: 'dup' }],
+    newIdeas: [{ title: 'Salmon pasta', ingredients: ['salmon', 'pasta', 5], method: 'Cook.' }, { title: '' }, { ingredients: [] }]
+  }) + '\n```';
+  const out = parseSuggestions(answer, [7, 8]);
+  assert.deepEqual(out.familyMatches, [{ recipeId: 7, reason: 'You have salmon' }]);
+  assert.deepEqual(out.newIdeas, [{ title: 'Salmon pasta', ingredients: ['salmon', 'pasta'], method: 'Cook.' }]);
+});
+
+test('parseSuggestions rejects non-JSON answers', () => {
+  assert.throws(() => parseSuggestions('I cannot help with that.', [1]), AiError);
+  assert.throws(() => parseSuggestions('{not json}', [1]), AiError);
+  assert.throws(() => parseSuggestions(undefined, [1]), AiError);
+});
+
+test('callChat sends a standard request and maps errors to friendly messages', async () => {
+  const config = { endpoint: 'https://example.test/chat', key: 'secret', model: 'openai/gpt-4.1-mini' };
+  let sent;
+  const ok = async (url, opts) => {
+    sent = { url, opts };
+    return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: '{}' } }], usage: { prompt_tokens: 10 } }) };
+  };
+  const res = await callChat([{ role: 'user', content: 'hi' }], config, { fetchImpl: ok });
+  assert.equal(res.content, '{}');
+  assert.equal(sent.opts.headers.Authorization, 'Bearer secret');
+  const body = JSON.parse(sent.opts.body);
+  assert.deepEqual(Object.keys(body).sort(), ['max_tokens', 'messages', 'model', 'temperature']);
+
+  const status = (s) => async () => ({ ok: false, status: s, json: async () => ({}) });
+  await assert.rejects(callChat([], config, { fetchImpl: status(429) }), (e) => e.status === 429 && /limit/.test(e.message));
+  await assert.rejects(callChat([], config, { fetchImpl: status(401) }), /AI_API_KEY/);
+  await assert.rejects(callChat([], config, { fetchImpl: status(500) }), /problem \(500\)/);
+  await assert.rejects(callChat([], config, { fetchImpl: async () => { throw new Error('net'); } }), /in time/);
+});

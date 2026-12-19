@@ -5,12 +5,14 @@
 //   #/recipes/{id}          view recipe
 //   #/recipes/{id}/edit     edit recipe
 //   #/deleted               recently deleted recipes (restore)
+//   #/cook                  what can we cook? (ingredient matching + optional AI)
 import { api } from './api.js';
 import { el, render } from './dom.js';
 import { clearRecipeCache } from './cache.js';
 import { releaseScreen } from './wakelock.js';
 import { closeLightbox } from './lightbox.js';
-import { canEdit, setRole, onRoleChange } from './session.js';
+import { canEdit, setRole, onRoleChange, setAiEnabled } from './session.js';
+import { cookPage } from './pages/cook.js';
 import { loginPage } from './pages/login.js';
 import { recipesPage } from './pages/recipes.js';
 import { recipePage } from './pages/recipe.js';
@@ -37,6 +39,7 @@ async function route() {
 
   if (hash === '#/login') return loginPage(container);
   if (hash === '#/' || hash === '#') return recipesPage(ctx);
+  if (hash === '#/cook') return cookPage(ctx);
   // Viewers can't add, edit or restore: send them to the read-only equivalent.
   if (!canEdit() && (hash === '#/recipes/new' || hash === '#/deleted')) { location.replace('#/'); return; }
   if (hash === '#/recipes/new') return editPage({ ...ctx, id: null });
@@ -67,5 +70,5 @@ route();
 
 // Confirm the role with the server in the background (the phone's copy may be out of date).
 api('session', { quiet: true, redirectOn401: false })
-  .then((s) => setRole(s.role))
+  .then((s) => { setAiEnabled(s.aiEnabled); setRole(s.role); })
   .catch(() => { /* not logged in: the page itself sends you to login */ });

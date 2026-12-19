@@ -165,7 +165,8 @@ test('every endpoint that changes data is editor-only', async () => {
       const name = block.match(/^['`]([^'`]+)/)[1];
       const methods = block.match(/methods: \[([^\]]+)\]/)[1];
       const writes = /'(POST|PUT|DELETE|PATCH)'/.test(methods);
-      const exempt = ['login', 'logout'].includes(name);
+      // login/logout need no auth; endpoints marked ai-usage-only change no recipe data.
+      const exempt = ['login', 'logout'].includes(name) || block.includes('ai-usage-only');
       if (writes && !exempt) assert.match(block, /\{ write: true \}/, `${file}: ${name} must use requireAuth(..., { write: true })`);
     }
   }

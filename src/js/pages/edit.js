@@ -353,10 +353,29 @@ function buildForm(container, { id, state, onDirty }) {
   render(container, form);
 }
 
+/** Fills a new recipe form from a saved idea (e.g. from "What can we cook?"), once. */
+function withDraft(state) {
+  let draft = null;
+  try {
+    draft = JSON.parse(sessionStorage.getItem('dc:draft') || 'null');
+    sessionStorage.removeItem('dc:draft');
+  } catch { /* no draft */ }
+  if (!draft) return state;
+  return {
+    ...state,
+    title: draft.title || '',
+    description: draft.description || '',
+    ingredients: draft.ingredients?.length
+      ? draft.ingredients.map((i) => ({ ...emptyIngredient(), name: String(i.name || '') }))
+      : state.ingredients,
+    steps: draft.steps?.length ? draft.steps.map(String) : state.steps
+  };
+}
+
 export async function editPage({ container, isActive, id }) {
   loadKnownIngredients();
   if (!id) {
-    buildForm(container, { id: null, state: toState(null), onDirty: () => {} });
+    buildForm(container, { id: null, state: withDraft(toState(null)), onDirty: () => {} });
     document.getElementById('f-title')?.focus();
     return;
   }

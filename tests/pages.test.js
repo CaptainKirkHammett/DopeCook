@@ -26,6 +26,7 @@ function setup({ responses }) {
   g.document = dom.window.document;
   g.location = dom.window.location;
   g.localStorage = dom.window.localStorage;
+  g.sessionStorage = dom.window.sessionStorage;
   g.Node = dom.window.Node;
   g.confirm = () => true;
   dom.window.scrollTo = () => {};
@@ -244,8 +245,87 @@ test('frontend pages render and talk to the API correctly', async (t) => {
     $('#recipe-search').dispatchEvent(new dom.window.Event('input'));
   });
 
+  await t.test('what can we cook: matching on the phone, then optional AI ideas', async () => {
+    const { setAiEnabled, setRole } = await import('../src/js/session.js');
+    setRole('editor');
+    responses['GET /api/recipes'] = [200, { recipes: [
+      { RecipeId: 1, Title: 'Omelette', IngredientNames: 'eggs | milk | butter | salt' },
+      { RecipeId: 2, Title: 'Pancakes', IngredientNames: 'eggs | milk | flour | butter' },
+      { RecipeId: 3, Title: 'Salmon soup', IngredientNames: 'salmon | cream' }
+    ] }];
+    setAiEnabled(false);
+    dom.window.localStorage.removeItem('dc:pref:pantry');
+    await go(dom, '#/');
+    assert.ok($$('a').some((a) => a.getAttribute('href') === '#/cook'), 'link from the list');
+
+    await go(dom, '#/cook');
+    await tick();
+    assert.match($('.match-results').textContent, /Add what you have/);
+    assert.equal($('.ai-section'), null, 'no AI button when AI is not set up');
+
+    const input = $('#have-input');
+    input.value = 'Eggs, milk';
+    input.dispatchEvent(new dom.window.Event('input')); // comma adds them
+    assert.deepEqual($$('.have-chip span').map((s) => s.textContent), ['Eggs', 'milk']);
+    input.value = 'butter';
+    input.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Enter' }));
+    const cards = $$('.match-card');
+    assert.deepEqual(cards.map((c) => c.querySelector('h3').textContent), ['Omelette', 'Pancakes']);
+    assert.equal(cards[0].querySelector('.match-count').textContent, '3/3', 'salt is a basic');
+    assert.match(cards[0].textContent, /You have everything/);
+    assert.match(cards[1].textContent, /Missing: flour/);
+    assert.equal(cards[0].querySelector('a').getAttribute('href'), '#/recipes/1');
+    assert.deepEqual(JSON.parse(dom.window.localStorage.getItem('dc:pref:pantry')), ['Eggs', 'milk', 'butter'], 'remembered');
+
+    $('#ignore-basics').checked = false;
+    $('#ignore-basics').dispatchEvent(new dom.window.Event('change'));
+    assert.equal($$('.match-card')[0].querySelector('.match-count').textContent, '3/4');
+
+    $('[aria-label="Remove milk"]').click();
+    assert.deepEqual($$('.have-chip span').map((s) => s.textContent), ['Eggs', 'butter']);
+
+    // with AI configured
+    setAiEnabled(true);
+    responses['POST /api/suggest'] = [200, {
+      familyMatches: [{ recipeId: 1, title: 'Omelette', reason: 'Quick with eggs' }],
+      newIdeas: [{ title: 'Egg fried rice', ingredients: ['eggs', 'rice', 'soy sauce'], method: 'Fry rice, add eggs.' }],
+      remainingToday: 29
+    }];
+    await go(dom, '#/cook');
+    await tick();
+    const ask = $('.ai-section button');
+    assert.match(ask.textContent, /Ask AI/);
+    ask.click();
+    await tick(30);
+    const sent = calls.filter((c) => c.url === '/api/suggest').pop();
+    assert.deepEqual(sent.body.have, ['Eggs', 'butter']);
+    assert.match($('.ai-results').textContent, /Quick with eggs/);
+    assert.match($('.ai-results').textContent, /Egg fried rice/);
+    assert.match($('.ai-results').textContent, /29 AI requests left today/);
+
+    // save an idea as a new recipe draft
+    [...$$('.idea button')].find((b) => /Save as new recipe/.test(b.textContent)).click();
+    await tick();
+    assert.equal(dom.window.location.hash, '#/recipes/new');
+    assert.equal($('#f-title').value, 'Egg fried rice');
+    assert.deepEqual($$('.ingredient-row .name').map((i) => i.value), ['eggs', 'rice', 'soy sauce']);
+    assert.equal($('.step-row textarea').value, 'Fry rice, add eggs.');
+    await go(dom, '#/recipes/new');
+    assert.equal($('#f-title').value, '', 'the draft is used only once');
+
+    // AI errors don't break the page
+    responses['POST /api/suggest'] = [429, { error: 'The free AI limit is used up for now. Try again later.' }];
+    await go(dom, '#/cook');
+    await tick();
+    $('.ai-section button').click();
+    await tick(30);
+    assert.match($('.ai-results').textContent, /limit is used up/);
+    assert.ok($$('.match-card').length > 0, 'matches still shown');
+    setAiEnabled(false);
+  });
+
   await t.test('no stray false/null text on any page', async () => {
-    for (const hash of ['#/', '#/recipes/new', '#/recipes/7', '#/recipes/7/edit', '#/deleted']) {
+    for (const hash of ['#/', '#/recipes/new', '#/recipes/7', '#/recipes/7/edit', '#/deleted', '#/cook']) {
       await go(dom, hash);
       await tick();
       assert.doesNotMatch($('#app').textContent, /\bfalse\b|\bnull\b|\bundefined\b/, hash);
