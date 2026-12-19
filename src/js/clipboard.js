@@ -1,15 +1,18 @@
-// Copy text to the clipboard. Uses the modern API, with a fallback for older phones.
+// Copy text to the clipboard.
 
 const escapeHtml = (s) => s.replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
 
 /**
- * Copies a list, one item per line. Puts both plain text (CRLF line endings, which more apps
- * split on) and HTML (one <div> per item) on the clipboard, so apps like Google Keep
- * keep the lines apart.
+ * Copies a list exactly the way a browser copies a selected list on a web page:
+ * a real <ul><li> list is built off-screen, selected and copied. Apps like Google Keep
+ * then paste each item as its own checklist item.
+ * Must be called straight from a tap (no await before it), or browsers refuse to copy.
  */
 export async function copyLines(lines) {
-  const text = lines.join('\r\n');
-  const html = lines.map((l) => `<div>${escapeHtml(l)}</div>`).join('');
+  if (copyAsSelection(lines)) return true;
+  // Fallback: put the same list on the clipboard through the Clipboard API.
+  const text = lines.join('\n');
+  const html = `<ul>${lines.map((l) => `<li>${escapeHtml(l)}</li>`).join('')}</ul>`;
   try {
     if (typeof ClipboardItem !== 'undefined' && navigator.clipboard?.write) {
       await navigator.clipboard.write([new ClipboardItem({
@@ -20,6 +23,36 @@ export async function copyLines(lines) {
     }
   } catch { /* fall back to plain text */ }
   return copyText(text);
+}
+
+/** Selects an off-screen <ul> of the lines and runs the browser's own copy. */
+function copyAsSelection(lines) {
+  let wrap = null;
+  try {
+    // The wrapper is moved off-screen; the list itself stays plain so no positioning gets copied.
+    wrap = document.createElement('div');
+    wrap.className = 'copy-source';
+    const list = document.createElement('ul');
+    for (const line of lines) {
+      const li = document.createElement('li');
+      li.textContent = line;
+      list.append(li);
+    }
+    wrap.append(list);
+    document.body.append(wrap);
+    const range = document.createRange();
+    range.selectNodeContents(list);
+    const selection = window.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+    const ok = document.execCommand('copy');
+    selection.removeAllRanges();
+    return ok;
+  } catch {
+    return false;
+  } finally {
+    wrap?.remove();
+  }
 }
 
 export async function copyText(text) {

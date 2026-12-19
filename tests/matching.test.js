@@ -79,14 +79,14 @@ test('shoppingList: missing ingredients of chosen recipes, each once, one per li
   assert.equal(shoppingList(matches, [1, 2]).join('\n'), 'flour\nBlueberries\ncream');
 });
 
-test('copyLines puts CRLF plain text and one-div-per-line HTML on the clipboard', async () => {
+test('copyLines falls back to a <ul><li> list on the clipboard', async () => {
   const { copyLines } = await import('../src/js/clipboard.js');
   const written = [];
-  const store = { clipboard: { write: async (items) => written.push(...items), writeText: async () => { throw new Error('unused'); } } };
-  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: store });
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { clipboard: { write: async (items) => written.push(...items) } } });
   globalThis.ClipboardItem = class { constructor(parts) { this.parts = parts; } };
+  // no document in this test, so the selection copy fails and the Clipboard API is used
   assert.equal(await copyLines(['flour', 'a & b']), true);
-  assert.equal(await written[0].parts['text/plain'].text(), 'flour\r\na & b');
-  assert.equal(await written[0].parts['text/html'].text(), '<div>flour</div><div>a &amp; b</div>');
+  assert.equal(await written[0].parts['text/plain'].text(), 'flour\na & b');
+  assert.equal(await written[0].parts['text/html'].text(), '<ul><li>flour</li><li>a &amp; b</li></ul>');
   delete globalThis.ClipboardItem;
 });

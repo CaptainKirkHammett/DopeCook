@@ -305,10 +305,19 @@ test('frontend pages render and talk to the API correctly', async (t) => {
     pancakesBox.dispatchEvent(new dom.window.Event('change'));
     assert.equal($('.copy-bar').hidden, false);
     assert.match($('.copy-list').textContent, /Copy 1 missing ingredient \(1 recipe\)/);
+    let selectionCopied = null;
+    dom.window.document.execCommand = (cmd) => {
+      if (cmd !== 'copy') return false;
+      const sel = dom.window.getSelection();
+      const ul = sel.rangeCount && sel.getRangeAt(0).commonAncestorContainer;
+      selectionCopied = ul && ul.nodeName === 'UL' ? [...ul.children].map((li) => `${li.nodeName}:${li.textContent}`) : null;
+      return true;
+    };
     $('.copy-list').click();
     await tick();
-    assert.equal(copied, 'flour');
-    assert.match($('.toast').textContent, /Show checkboxes/);
+    assert.deepEqual(selectionCopied, ['LI:flour'], 'copied as a selected <ul><li> list, like copying from a web page');
+    assert.equal($('.copy-source'), null, 'the off-screen list is removed again');
+    assert.match($('.toast').textContent, /Google Keep checklist/);
     // the tick survives adding more ingredients
     input.value = 'eggs, milk,';
     input.dispatchEvent(new dom.window.Event('input'));
