@@ -20,9 +20,11 @@ function ingredientOptions() {
 
 /** Loads suggestions: the copy on this phone right away, then a quiet refresh. */
 function loadKnownIngredients() {
-  knownIngredients = readCache(keys.ingredients) || [];
+  const saved = readCache(keys.ingredients);
+  knownIngredients = Array.isArray(saved) ? saved : [];
   api('ingredients', { quiet: true })
     .then(({ ingredients }) => {
+      if (!Array.isArray(ingredients)) return;
       knownIngredients = ingredients;
       writeCache(keys.ingredients, ingredients);
       const list = document.getElementById('ingredient-names');

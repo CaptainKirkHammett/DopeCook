@@ -71,3 +71,21 @@ export function matchRecipes(recipes, haveList, { ignoreBasics = true } = {}) {
 export function splitTyped(text) {
   return String(text ?? '').split(/[,;\n]+/).map((s) => s.trim()).filter(Boolean);
 }
+
+/**
+ * Shopping list: the missing ingredients of the chosen recipes, each once
+ * (case/accent-insensitive, first spelling kept), in the order they appear.
+ */
+export function shoppingList(matches, recipeIds) {
+  const chosen = new Set(recipeIds);
+  const seen = new Set();
+  const out = [];
+  for (const m of matches) {
+    if (!chosen.has(m.recipe.RecipeId)) continue;
+    for (const name of m.missing) {
+      const key = words(name).join(' ');
+      if (key && !seen.has(key)) { seen.add(key); out.push(name.trim()); }
+    }
+  }
+  return out;
+}

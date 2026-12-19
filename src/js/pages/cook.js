@@ -4,7 +4,9 @@
 import { api } from '../api.js';
 import { el, render } from '../dom.js';
 import { readCache, writeCache, keys, getPref, setPref } from '../cache.js';
-import { matchRecipes, splitTyped, ingredientList } from '../matching.js';
+import { matchRecipes, splitTyped, ingredientList, shoppingList } from '../matching.js';
+import { copyText } from '../clipboard.js';
+import { toast } from '../toast.js';
 import { canEdit, isAiEnabled } from '../session.js';
 import { normalize } from '../search.js';
 
@@ -20,8 +22,8 @@ export function suggestionNames(known, recipes) {
     const key = normalize(n);
     if (n && !seen.has(key)) { seen.add(key); out.push(n); }
   };
-  known.forEach((k) => add(k.Name));
-  recipes.forEach((r) => ingredientList(r).forEach(add));
+  (known || []).forEach((k) => add(k?.Name));
+  (recipes || []).forEach((r) => ingredientList(r).forEach(add));
   return out;
 }
 
@@ -31,12 +33,19 @@ function progress(have, total) {
     el('span', { class: `match-fill${have === total ? ' full' : ''}`, 'data-pct': String(pct) }));
 }
 
-function matchCard(m) {
+function matchCard(m, selected, onToggle) {
   const { recipe, have, total, missing } = m;
   const bar = progress(have, total);
   // width set via CSSOM (allowed by the CSP, unlike inline style attributes)
   bar.firstChild.style.width = `${Math.round((have / total) * 100)}%`;
-  return el('li', { class: 'match-card' },
+  const pick = missing.length > 0 && el('label', { class: 'pick' },
+    el('input', {
+      type: 'checkbox', checked: selected.has(recipe.RecipeId),
+      'aria-label': `Add missing ingredients of ${recipe.Title} to the shopping list`,
+      onchange: (e) => onToggle(recipe.RecipeId, e.target.checked, e.target.closest('.match-card'))
+    }),
+    el('span', { class: 'small' }, 'Shopping list'));
+  return el('li', { class: `match-card${selected.has(recipe.RecipeId) ? ' picked' : ''}` },
     el('a', { href: `#/recipes/${recipe.RecipeId}` },
       el('div', { class: 'match-head' },
         el('h3', {}, recipe.Title),
@@ -46,7 +55,8 @@ function matchCard(m) {
       el('p', { class: 'small' }, missing.length
         ? el('span', {}, el('span', { class: 'muted' }, 'Missing: '), missing.join(', '))
         : el('span', { class: 'ok-text' }, 'You have everything!'))
-    )
+    ),
+    pick
   );
 }
 
@@ -115,7 +125,7 @@ export async function cookPage({ container, isActive }) {
   let recipes = readCache(keys.list) || [];
   let have = Array.isArray(getPref('pantry')) ? getPref('pantry') : [];
   let ignoreBasics = getPref('ignoreBasics') !== false;
-  let known = readCache(keys.ingredients) || [];
+  let known = Array.isArray(readCache(keys.ingredients)) ? readCache(keys.ingredients) : [];
   const suggestions = el('datalist', { id: 'have-suggestions' });
 
   const input = el('input', {
@@ -127,6 +137,28 @@ export async function cookPage({ container, isActive }) {
   const basicsBox = el('input', { id: 'ignore-basics', type: 'checkbox', checked: ignoreBasics });
 
   const save = () => setPref('pantry', have);
+  const selected = new Set(); // recipes ticked for the shopping list
+  let lastMatches = [];
+  const copyButton = el('button', { type: 'button', class: 'btn btn-primary copy-list' });
+  const copyBar = el('div', { class: 'copy-bar', hidden: true }, copyButton);
+
+  function updateCopyBar() {
+    const items = shoppingList(lastMatches, [...selected]);
+    copyBar.hidden = selected.size === 0;
+    const n = selected.size;
+    copyButton.textContent = `📋 Copy ${items.length} missing ingredient${items.length === 1 ? '' : 's'} (${n} recipe${n === 1 ? '' : 's'})`;
+    copyButton.disabled = items.length === 0;
+  }
+
+  copyButton.addEventListener('click', async () => {
+    const items = shoppingList(lastMatches, [...selected]);
+    if (!items.length) return;
+    const ok = await copyText(items.join('\n'));
+    toast(ok
+      ? `Copied ${items.length} item${items.length === 1 ? '' : 's'}. Paste into a Google Keep checklist.`
+      : "Couldn't copy on this phone. Long-press to copy the list below.");
+    if (!ok) render(copyBar, copyButton, el('pre', { class: 'copy-fallback' }, items.join('\n')));
+  });
 
   function addFromInput() {
     const items = splitTyped(input.value);
@@ -154,6 +186,9 @@ export async function cookPage({ container, isActive }) {
       } }, '✕')
     )));
     if (!have.length) {
+      lastMatches = [];
+      selected.clear();
+      updateCopyBar();
       render(results, el('p', { class: 'muted' }, 'Add what you have at home, and recipes you can make will show up here.'));
       return;
     }
@@ -162,11 +197,28 @@ export async function cookPage({ container, isActive }) {
       return;
     }
     const matches = matchRecipes(recipes, have, { ignoreBasics });
+    lastMatches = matches;
+    // Forget ticks for recipes that no longer show (or no longer miss anything).
+    for (const id of [...selected]) {
+      if (!matches.some((m) => m.recipe.RecipeId === id && m.missing.length)) selected.delete(id);
+    }
+    // Only this card and the copy button change, so focus and scroll stay put.
+    const toggle = (id, on, card) => {
+      if (on) selected.add(id); else selected.delete(id);
+      card?.classList.toggle('picked', on);
+      hint?.remove();
+      updateCopyBar();
+    };
+    const hint = matches.some((m) => m.missing.length) && !selected.size
+      ? el('p', { class: 'muted small' }, 'Tick "Shopping list" on recipes to copy what you need to buy.')
+      : null;
     render(results,
       matches.length
-        ? el('ul', { class: 'match-list' }, matches.map(matchCard))
-        : el('p', { class: 'muted' }, 'None of your recipes use these yet.')
+        ? el('ul', { class: 'match-list' }, matches.map((m) => matchCard(m, selected, toggle)))
+        : el('p', { class: 'muted' }, 'None of your recipes use these yet.'),
+      hint
     );
+    updateCopyBar();
   }
 
   input.addEventListener('keydown', (e) => {
@@ -194,6 +246,7 @@ export async function cookPage({ container, isActive }) {
     ),
     el('h3', {}, 'You can make'),
     results,
+    copyBar,
     isAiEnabled() && aiSection(() => have, () => ignoreBasics, () => recipes)
   ));
   draw();
@@ -201,6 +254,7 @@ export async function cookPage({ container, isActive }) {
   // Fresh ingredient suggestions in the background.
   api('ingredients', { quiet: true })
     .then((res) => {
+      if (!Array.isArray(res?.ingredients)) return;
       known = res.ingredients;
       writeCache(keys.ingredients, known);
       if (isActive()) drawSuggestions();

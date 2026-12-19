@@ -65,3 +65,16 @@ test('splitTyped', () => {
   assert.deepEqual(splitTyped(' eggs, milk ;flour\nbutter,, '), ['eggs', 'milk', 'flour', 'butter']);
   assert.deepEqual(splitTyped(''), []);
 });
+
+test('shoppingList: missing ingredients of chosen recipes, each once, one per line', async () => {
+  const { shoppingList } = await import('../src/js/matching.js');
+  const matches = [
+    { recipe: { RecipeId: 1 }, missing: ['flour', 'Blueberries'] },
+    { recipe: { RecipeId: 2 }, missing: ['blueberry', 'cream', 'FLOUR'] },
+    { recipe: { RecipeId: 3 }, missing: ['saffron'] }
+  ];
+  assert.deepEqual(shoppingList(matches, [1, 2]), ['flour', 'Blueberries', 'cream'], 'plural/case duplicates merged');
+  assert.deepEqual(shoppingList(matches, [3]), ['saffron']);
+  assert.deepEqual(shoppingList(matches, []), []);
+  assert.equal(shoppingList(matches, [1, 2]).join('\n'), 'flour\nBlueberries\ncream');
+});

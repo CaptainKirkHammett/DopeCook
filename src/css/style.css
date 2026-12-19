@@ -648,3 +648,26 @@ input[type="search"]::-webkit-search-cancel-button { filter: invert(1); }
 .idea { margin: 0.75rem 0; padding: 0.75rem 0.9rem; border: 2px solid rgba(255, 255, 0, 0.45); border-radius: 14px; background: rgba(10, 0, 25, 0.45); }
 .idea h4 { margin: 0 0 0.35rem; color: var(--neon-yellow); font-size: 1rem; }
 .idea p { margin: 0 0 0.5rem; }
+
+/* ---- Shopping list from "What can we cook?" ---- */
+.match-card { position: relative; }
+.match-card .pick {
+  display: flex; align-items: center; gap: 0.45rem;
+  margin: 0.35rem 0 0; padding: 0.35rem 0.9rem;
+  font-weight: 400; color: var(--muted); cursor: pointer;
+}
+.match-card.picked a { border-color: var(--neon-yellow); box-shadow: 0 0 12px rgba(255, 255, 0, 0.35); }
+.copy-bar {
+  position: sticky;
+  bottom: calc(0.75rem + env(safe-area-inset-bottom));
+  z-index: 5;
+  margin-top: 1rem;
+  display: flex; flex-direction: column; gap: 0.5rem;
+}
+.copy-bar .copy-list { width: 100%; }
+.copy-fallback {
+  margin: 0; padding: 0.75rem;
+  border: 2px solid var(--neon-yellow); border-radius: 12px;
+  background: rgba(10, 0, 25, 0.9);
+  white-space: pre-wrap; user-select: all; -webkit-user-select: all;
+}

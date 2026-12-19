@@ -292,6 +292,28 @@ test('frontend pages render and talk to the API correctly', async (t) => {
     assert.equal(cards[0].querySelector('a').getAttribute('href'), '#/recipes/1');
     assert.deepEqual(JSON.parse(dom.window.localStorage.getItem('dc:pref:pantry')), ['Eggs', 'milk', 'butter'], 'remembered');
 
+    // shopping list: tick recipes, copy their missing ingredients one per line
+    let copied = null;
+    Object.defineProperty(dom.window.navigator, 'clipboard', {
+      configurable: true, value: { writeText: async (t) => { copied = t; } }
+    });
+    Object.defineProperty(globalThis, 'navigator', { configurable: true, value: dom.window.navigator });
+    assert.equal($('.copy-bar').hidden, true, 'hidden until a recipe is ticked');
+    assert.equal($$('.match-card')[0].querySelector('.pick'), null, 'nothing to buy for a complete recipe');
+    const pancakesBox = $$('.match-card')[1].querySelector('.pick input');
+    pancakesBox.checked = true;
+    pancakesBox.dispatchEvent(new dom.window.Event('change'));
+    assert.equal($('.copy-bar').hidden, false);
+    assert.match($('.copy-list').textContent, /Copy 1 missing ingredient \(1 recipe\)/);
+    $('.copy-list').click();
+    await tick();
+    assert.equal(copied, 'flour');
+    assert.match($('.toast').textContent, /Google Keep/);
+    // the tick survives adding more ingredients
+    input.value = 'eggs, milk,';
+    input.dispatchEvent(new dom.window.Event('input'));
+    assert.ok($$('.match-card')[1].classList.contains('picked'));
+
     $('#ignore-basics').checked = false;
     $('#ignore-basics').dispatchEvent(new dom.window.Event('change'));
     assert.equal($$('.match-card')[0].querySelector('.match-count').textContent, '3/4');

@@ -54,6 +54,10 @@ export function setPref(name, value) {
  */
 export function preloadIngredients(api) {
   return api('ingredients', { quiet: true, redirectOn401: false })
-    .then((res) => { writeCache(keys.ingredients, res.ingredients); return res.ingredients; })
+    .then((res) => {
+      if (!Array.isArray(res?.ingredients)) return null;
+      writeCache(keys.ingredients, res.ingredients);
+      return res.ingredients;
+    })
     .catch(() => null); // not logged in yet, or offline: suggestions are optional
 }
