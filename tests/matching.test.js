@@ -78,3 +78,15 @@ test('shoppingList: missing ingredients of chosen recipes, each once, one per li
   assert.deepEqual(shoppingList(matches, []), []);
   assert.equal(shoppingList(matches, [1, 2]).join('\n'), 'flour\nBlueberries\ncream');
 });
+
+test('copyLines puts CRLF plain text and one-div-per-line HTML on the clipboard', async () => {
+  const { copyLines } = await import('../src/js/clipboard.js');
+  const written = [];
+  const store = { clipboard: { write: async (items) => written.push(...items), writeText: async () => { throw new Error('unused'); } } };
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: store });
+  globalThis.ClipboardItem = class { constructor(parts) { this.parts = parts; } };
+  assert.equal(await copyLines(['flour', 'a & b']), true);
+  assert.equal(await written[0].parts['text/plain'].text(), 'flour\r\na & b');
+  assert.equal(await written[0].parts['text/html'].text(), '<div>flour</div><div>a &amp; b</div>');
+  delete globalThis.ClipboardItem;
+});

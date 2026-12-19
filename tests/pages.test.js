@@ -308,7 +308,7 @@ test('frontend pages render and talk to the API correctly', async (t) => {
     $('.copy-list').click();
     await tick();
     assert.equal(copied, 'flour');
-    assert.match($('.toast').textContent, /Google Keep/);
+    assert.match($('.toast').textContent, /Show checkboxes/);
     // the tick survives adding more ingredients
     input.value = 'eggs, milk,';
     input.dispatchEvent(new dom.window.Event('input'));

@@ -5,7 +5,7 @@ import { api } from '../api.js';
 import { el, render } from '../dom.js';
 import { readCache, writeCache, keys, getPref, setPref } from '../cache.js';
 import { matchRecipes, splitTyped, ingredientList, shoppingList } from '../matching.js';
-import { copyText } from '../clipboard.js';
+import { copyLines } from '../clipboard.js';
 import { toast } from '../toast.js';
 import { canEdit, isAiEnabled } from '../session.js';
 import { normalize } from '../search.js';
@@ -153,10 +153,10 @@ export async function cookPage({ container, isActive }) {
   copyButton.addEventListener('click', async () => {
     const items = shoppingList(lastMatches, [...selected]);
     if (!items.length) return;
-    const ok = await copyText(items.join('\n'));
+    const ok = await copyLines(items);
     toast(ok
-      ? `Copied ${items.length} item${items.length === 1 ? '' : 's'}. Paste into a Google Keep checklist.`
-      : "Couldn't copy on this phone. Long-press to copy the list below.");
+      ? `Copied ${items.length} item${items.length === 1 ? '' : 's'}. In Google Keep: paste into a new note, then ⋮ → Show checkboxes.`
+      : "Couldn't copy on this phone. Long-press to copy the list below.", { timeoutMs: 9000 });
     if (!ok) render(copyBar, copyButton, el('pre', { class: 'copy-fallback' }, items.join('\n')));
   });
 
