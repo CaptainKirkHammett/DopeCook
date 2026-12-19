@@ -421,7 +421,7 @@ test('frontend pages render and talk to the API correctly', async (t) => {
   });
 
   await t.test('no stray false/null text on any page', async () => {
-    for (const hash of ['#/', '#/recipes/new', '#/recipes/7', '#/recipes/7/edit', '#/deleted', '#/cook']) {
+    for (const hash of ['#/', '#/recipes/new', '#/recipes/7', '#/recipes/7/edit', '#/deleted', '#/cook', '#/ingredients']) {
       await go(dom, hash);
       await tick();
       assert.doesNotMatch($('#app').textContent, /\bfalse\b|\bnull\b|\bundefined\b/, hash);
@@ -585,6 +585,91 @@ test('frontend pages render and talk to the API correctly', async (t) => {
     const before = dom.window.location.hash;
     assert.equal(await preloadIngredients(api), null, 'fails quietly when logged out');
     assert.equal(dom.window.location.hash, before, 'no redirect from a background preload');
+  });
+
+  await t.test('ingredients page: catalog names, save, merge on conflict, link and AI', async () => {
+    responses['GET /api/catalog'] = [200, { notLinked: 3, ingredients: [
+      { IngredientId: 1, NameFi: 'kerma', NameEn: 'cream', Uses: 2 },
+      { IngredientId: 2, NameFi: 'sahrami', NameEn: null, Uses: 1 },
+      { IngredientId: 3, NameFi: null, NameEn: 'saffron', Uses: 0 }
+    ] }];
+    await go(dom, '#/');
+    assert.ok($$('a').some((a) => a.getAttribute('href') === '#/ingredients'), 'footer link for editors');
+    await go(dom, '#/ingredients');
+    assert.equal($$('.catalog-row').length, 3);
+    assert.equal($$('.catalog-row.needs').length, 2);
+    assert.match($('.catalog-tools').textContent, /Link existing recipes \(3 ingredients\)/);
+    assert.doesNotMatch($('#app').textContent, /\bfalse\b|\bnull\b|\bundefined\b/);
+
+    // "Needs translation" filter
+    $$('.chips .chip')[1].click();
+    assert.equal($$('.catalog-row').length, 2);
+    $$('.chips .chip')[0].click();
+
+    // Typing an English name that another entry already has → 409 → toast offers Merge
+    const row = $$('.catalog-row')[1];
+    const en = row.querySelector('input[lang="en"]');
+    en.value = 'saffron';
+    en.dispatchEvent(new dom.window.Event('input'));
+    const save = [...row.querySelectorAll('button')].find((b) => b.textContent === 'Save');
+    assert.equal(save.disabled, false);
+    responses['PUT /api/catalog/2'] = [409, { error: 'That name is already in the catalog', conflictId: 3, conflict: { IngredientId: 3, NameFi: null, NameEn: 'saffron' } }];
+    save.click();
+    await tick();
+    assert.deepEqual(calls.at(-1).body, { nameFi: 'sahrami', nameEn: 'saffron' });
+    assert.match($('.toast').textContent, /already used by saffron/);
+    responses['POST /api/catalog/2/merge'] = [200, { ok: true }];
+    [...$('.toast').querySelectorAll('button')].find((b) => b.textContent === 'Merge').click();
+    await tick();
+    assert.ok(calls.some((c) => c.url === '/api/catalog/2/merge' && c.body.intoId === 3));
+
+    // Link existing recipes
+    responses['POST /api/catalog/link-all'] = [200, { linked: 3 }];
+    [...$('.catalog-tools').querySelectorAll('button')].find((b) => /Link existing/.test(b.textContent)).click();
+    await tick();
+    assert.deepEqual(calls.find((c) => c.url === '/api/catalog/link-all').body, { lang: 'en' });
+    assert.match($('.toast').textContent, /3 ingredients linked/);
+
+    // Viewers can't open it
+    const { setRole } = await import('../src/js/session.js');
+    setRole('viewer');
+    await go(dom, '#/ingredients');
+    await tick();
+    assert.equal(dom.window.location.hash, '#/');
+    setRole('editor');
+  });
+
+  await t.test('recipe page shows catalog names in the current language', async () => {
+    responses['GET /api/recipes/12'] = [200, { recipe: { ...sampleRecipe, RecipeId: 12, Title: 'Lohikeitto', ingredients: [
+      { Quantity: 2, Unit: 'dl', Name: 'kermaa', NameLang: 'fi', CatalogFi: 'kerma', CatalogEn: 'cream', Scales: true },
+      { Quantity: 1, Unit: null, Name: 'leek', NameLang: 'en', CatalogFi: 'purjo', CatalogEn: 'leek', Scales: true },
+      { Quantity: 1, Unit: null, Name: 'tilli', NameLang: 'fi', CatalogFi: 'tilli', CatalogEn: null, Scales: true }
+    ] } }];
+    await go(dom, '#/recipes/12');
+    const text = $('ul.ingredients').textContent;
+    assert.match(text, /cream/, 'Finnish-typed shown in English');
+    assert.match(text, /leek/);
+    assert.match(text, /tilli/, 'no English name yet: keep what was typed');
+    assert.doesNotMatch(text, /kermaa/);
+  });
+
+  await t.test('the recipe form tells the server which language names are in', async () => {
+    responses['GET /api/ingredients'] = [200, { ingredients: [{ IngredientId: 1, NameFi: 'kerma', NameEn: 'cream', Unit: 'dl', Uses: 2 }] }];
+    dom.window.localStorage.removeItem('dc:recipes:ingredients');
+    await go(dom, '#/recipes/new');
+    await tick();
+    const opt = $('#ingredient-names option');
+    assert.equal(opt.value, 'cream');
+    assert.equal(opt.label, 'kerma');
+    const row = $$('.ingredient-row')[0];
+    row.querySelector('.name').value = 'cream';
+    row.querySelector('.name').dispatchEvent(new dom.window.Event('input'));
+    $('#f-title').value = 'Test';
+    $('#f-title').dispatchEvent(new dom.window.Event('input'));
+    responses['POST /api/recipes'] = [201, { recipeId: 8 }];
+    $('form').dispatchEvent(new dom.window.Event('submit', { cancelable: true }));
+    await tick(50);
+    assert.equal(calls.filter((c) => c.url === '/api/recipes' && c.method === 'POST').at(-1).body.lang, 'en');
   });
 
   await t.test('401 sends you to login and clears the saved recipes', async () => {

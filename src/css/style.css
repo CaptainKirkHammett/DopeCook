@@ -712,3 +712,19 @@ input[type="search"]::-webkit-search-cancel-button { filter: invert(1); }
 .tried-field legend { padding: 0 0.3rem; font-weight: 700; color: var(--muted); font-size: 0.9rem; }
 .radio { font-weight: 400; color: var(--text); display: inline-flex; align-items: center; gap: 0.3rem; min-height: 36px; }
 .radio input { width: 1.15rem; height: 1.15rem; accent-color: var(--neon-green); }
+
+/* Ingredients page (#/ingredients): FI/EN catalog */
+.catalog-tools { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.catalog-tools:empty { display: none; }
+.catalog-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.6rem; }
+.catalog-row { border: 2px solid #000; border-radius: 10px; padding: 0.6rem; display: grid; gap: 0.5rem; min-width: 0; }
+.catalog-row.needs { border-style: dashed; }
+.catalog-names { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 0.35rem 0.5rem; align-items: center; }
+.catalog-names label { font-family: 'Space Mono', monospace; font-size: 0.8rem; font-weight: 700; }
+.catalog-names input { min-width: 0; width: 100%; }
+.catalog-names .swap { grid-column: 3; grid-row: 1 / span 2; align-self: center; padding: 0.3rem 0.6rem; }
+.catalog-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.catalog-actions > span { margin-right: auto; }
+.merge-box { display: flex; gap: 0.5rem; }
+.merge-box[hidden] { display: none; }
+.merge-box input { flex: 1; min-width: 0; }

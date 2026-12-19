@@ -90,3 +90,20 @@ test('copyLines falls back to a <ul><li> list on the clipboard', async () => {
   assert.equal(await written[0].parts['text/html'].text(), '<ul><li>flour</li><li>a &amp; b</li></ul>');
   delete globalThis.ClipboardItem;
 });
+
+test('matching understands Finnish and English names of the same ingredient', () => {
+  const recipes = [{ RecipeId: 1, Title: 'Lohikeitto', Ingredients: [
+    { n: 'kermaa', l: 'fi', fi: 'kerma', en: 'cream' },
+    { n: 'lohi', l: 'fi', fi: 'lohi', en: 'salmon' },
+    { n: 'purjo', l: 'fi', fi: 'purjo', en: 'leek' },
+    { n: 'suolaa', l: 'fi', fi: 'suola', en: 'salt' },
+    { n: 'kerma', l: 'fi', fi: 'kerma', en: 'cream' }
+  ] }];
+  const label = (i) => i.en || i.n; // pretend English interface
+  const [m] = matchRecipes(recipes, ['cream', 'salmon'], { label });
+  assert.equal(m.total, 3, 'salt is a basic (by its catalog name), duplicate cream counted once');
+  assert.deepEqual(m.missing, ['leek'], 'missing shown in the interface language');
+  const [fiMatch] = matchRecipes(recipes, ['kerma', 'lohi']);
+  assert.deepEqual(fiMatch.missing, ['purjo'], 'without a label function: as typed');
+  assert.deepEqual(ingredientList(recipes[0], label), ['cream', 'salmon', 'leek', 'salt', 'cream']);
+});

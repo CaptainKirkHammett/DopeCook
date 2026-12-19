@@ -40,10 +40,30 @@ export function covers(have, ingredient) {
   return h.every((w) => i.includes(w)) || i.every((w) => h.includes(w));
 }
 
-/** Splits the list API's "a | b | c" ingredient string. */
-export function ingredientList(recipe) {
-  if (Array.isArray(recipe.ingredients)) return recipe.ingredients.map((i) => i.Name ?? i);
-  return String(recipe.IngredientNames ?? '').split('|').map((s) => s.trim()).filter(Boolean);
+const typedName = (i) => String(i?.n ?? i?.Name ?? i ?? '').trim();
+
+/**
+ * A recipe's ingredients as [{ label, names }]: label is what to show (pass a label function
+ * for the current language), names are every name it goes by (typed, Finnish, English).
+ * Uses the list API's Ingredients array; older copies only have the "a | b | c" string.
+ */
+export function recipeIngredients(recipe, label = typedName) {
+  const rows = Array.isArray(recipe?.Ingredients) ? recipe.Ingredients
+    : Array.isArray(recipe?.ingredients) ? recipe.ingredients : null;
+  if (rows) {
+    return rows.map((i) => {
+      const names = [typedName(i), i?.fi ?? i?.CatalogFi, i?.en ?? i?.CatalogEn]
+        .map((s) => String(s ?? '').trim()).filter(Boolean);
+      return { label: (typeof i === 'string' ? i : label(i)) || typedName(i), names: [...new Set(names)] };
+    }).filter((x) => x.label);
+  }
+  return String(recipe?.IngredientNames ?? '').split('|').map((s) => s.trim()).filter(Boolean)
+    .map((s) => ({ label: s, names: [s] }));
+}
+
+/** A recipe's ingredient names to show. */
+export function ingredientList(recipe, label) {
+  return recipeIngredients(recipe, label).map((x) => x.label);
 }
 
 /**
@@ -51,14 +71,21 @@ export function ingredientList(recipe) {
  * Returns [{ recipe, have, total, missing: [names] }] for recipes with at least one match,
  * best first: fewest missing, then highest share, then title.
  */
-export function matchRecipes(recipes, haveList, { ignoreBasics = true } = {}) {
+export function matchRecipes(recipes, haveList, { ignoreBasics = true, label } = {}) {
   const have = haveList.map((h) => String(h).trim()).filter(Boolean);
   if (!have.length) return [];
   const results = [];
   for (const recipe of recipes) {
-    const needed = [...new Set(ingredientList(recipe))].filter((n) => !(ignoreBasics && isBasic(n)));
+    // Each ingredient once; it matches if what you have covers any of its names (Finnish or English).
+    const seen = new Set();
+    const needed = recipeIngredients(recipe, label).filter((x) => {
+      const key = words(x.label).join(' ');
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return !(ignoreBasics && x.names.some(isBasic));
+    });
     if (!needed.length) continue;
-    const missing = needed.filter((n) => !have.some((h) => covers(h, n)));
+    const missing = needed.filter((x) => !have.some((h) => x.names.some((n) => covers(h, n)))).map((x) => x.label);
     const count = needed.length - missing.length;
     if (count === 0) continue;
     results.push({ recipe, have: count, total: needed.length, missing });

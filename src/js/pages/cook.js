@@ -10,6 +10,7 @@ import { toast } from '../toast.js';
 import { canEdit, isAiEnabled } from '../session.js';
 import { normalize, isToTry } from '../search.js';
 import { t, currentLang } from '../i18n.js';
+import { ingredientLabel, catalogName } from '../names.js';
 
 /**
  * Suggestions for the "what do you have" box: ingredient names from the server (most used first),
@@ -23,8 +24,8 @@ export function suggestionNames(known, recipes) {
     const key = normalize(n);
     if (n && !seen.has(key)) { seen.add(key); out.push(n); }
   };
-  (known || []).forEach((k) => add(k?.Name));
-  (recipes || []).forEach((r) => ingredientList(r).forEach(add));
+  (known || []).forEach((k) => add(catalogName(k)));
+  (recipes || []).forEach((r) => ingredientList(r, (i) => ingredientLabel(i)).forEach(add));
   return out;
 }
 
@@ -197,7 +198,7 @@ export async function cookPage({ container, isActive }) {
       render(results, el('p', { class: 'muted' }, t('cook.loadingRecipes')));
       return;
     }
-    const matches = matchRecipes(recipes, have, { ignoreBasics });
+    const matches = matchRecipes(recipes, have, { ignoreBasics, label: (i) => ingredientLabel(i) });
     lastMatches = matches;
     // Forget ticks for recipes that no longer show (or no longer miss anything).
     for (const id of [...selected]) {

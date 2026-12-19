@@ -6,6 +6,7 @@
 //   #/recipes/{id}/edit     edit recipe
 //   #/deleted               recently deleted recipes (restore)
 //   #/cook                  what can we cook? (ingredient matching + optional AI)
+//   #/ingredients           shared Finnish/English ingredient catalog (editors)
 import { api } from './api.js';
 import { el, render } from './dom.js';
 import { clearRecipeCache, preloadIngredients } from './cache.js';
@@ -20,6 +21,7 @@ import { recipesPage } from './pages/recipes.js';
 import { recipePage } from './pages/recipe.js';
 import { editPage } from './pages/edit.js';
 import { deletedPage } from './pages/deleted.js';
+import { ingredientsPage } from './pages/ingredients.js';
 
 const container = document.getElementById('app');
 const logoutButton = document.getElementById('logout');
@@ -62,9 +64,10 @@ async function route() {
   if (hash === '#/' || hash === '#') return recipesPage(ctx);
   if (hash === '#/cook') return cookPage(ctx);
   // Viewers can't add, edit or restore: send them to the read-only equivalent.
-  if (!canEdit() && (hash === '#/recipes/new' || hash === '#/deleted')) { location.replace('#/'); return; }
+  if (!canEdit() && (hash === '#/recipes/new' || hash === '#/deleted' || hash === '#/ingredients')) { location.replace('#/'); return; }
   if (hash === '#/recipes/new') return editPage({ ...ctx, id: null });
   if (hash === '#/deleted') return deletedPage(ctx);
+  if (hash === '#/ingredients') return ingredientsPage(ctx);
 
   let match = hash.match(/^#\/recipes\/(\d+)$/);
   if (match) return recipePage({ ...ctx, id: Number(match[1]) });

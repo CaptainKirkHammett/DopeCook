@@ -273,6 +273,7 @@ None of these values are ever committed to the repo.
 6. **Photos**: resize, upload, display, replace/remove.
 7. **What can we cook?**: overlap matching first (fully usable on its own), then the AI endpoint.
 8. **Polish**: search, categories, empty states, cold-start message.
+9. **Finnish/English**: interface in Finnish (default) or English; shared ingredient catalog (`dbo.Ingredients`, NameFi/NameEn) that recipe ingredients link to on save (`CatalogId`, `NameLang`). Recipes show the typed name, or the catalog name when typed in the other language. "What can we cook" matches either language. Editors manage the catalog at `#/ingredients`: edit names, swap, merge duplicates, link older recipes, fill missing names with AI (same daily cap).
 
 ## 12. Ideas for later
 

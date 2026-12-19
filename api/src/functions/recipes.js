@@ -12,6 +12,7 @@ import { requireAuth } from '../lib/auth.js';
 import { query, transaction, sql } from '../lib/db.js';
 import { serverError } from '../lib/respond.js';
 import { validateRecipe, parseId } from '../lib/recipe.js';
+import { resolveIngredient } from '../lib/catalog.js';
 
 const notFound = () => ({ status: 404, jsonBody: { error: 'Recipe not found' } });
 const badRequest = (errors) => ({ status: 400, jsonBody: { error: errors.join('. '), errors } });
@@ -31,9 +32,14 @@ app.http('recipesList', {
 
       const result = await query(
         `SELECT r.RecipeId, r.Title, r.Category, r.Tags, r.PrepMinutes, r.CookMinutes, r.BaseServings, r.Tried,
-                -- ingredient names, so the phone can search them without another request
-                (SELECT STRING_AGG(CAST(i.Name AS NVARCHAR(MAX)), N' | ')
-                 FROM dbo.RecipeIngredients i WHERE i.RecipeId = r.RecipeId) AS IngredientNames,
+                -- ingredient names in every language, so the phone can search and match without another request
+                (SELECT STRING_AGG(CAST(CONCAT_WS(N' | ', i.Name, c.NameFi, c.NameEn) AS NVARCHAR(MAX)), N' | ')
+                 FROM dbo.RecipeIngredients i LEFT JOIN dbo.Ingredients c ON c.IngredientId = i.CatalogId
+                 WHERE i.RecipeId = r.RecipeId) AS IngredientNames,
+                (SELECT i.Name AS n, c.NameFi AS fi, c.NameEn AS en, i.NameLang AS l
+                 FROM dbo.RecipeIngredients i LEFT JOIN dbo.Ingredients c ON c.IngredientId = i.CatalogId
+                 WHERE i.RecipeId = r.RecipeId ORDER BY i.SortOrder
+                 FOR JSON PATH) AS IngredientsJson,
                 CAST(CASE WHEN p.RecipeId IS NULL THEN 0 ELSE 1 END AS BIT) AS HasPhoto,
                 p.UploadedAt AS PhotoUpdatedAt, r.UpdatedAt
          FROM dbo.Recipes r
@@ -48,7 +54,13 @@ app.http('recipesList', {
          ORDER BY r.Title`,
         (r) => r.input('q', sql.NVarChar(100), q).input('category', sql.NVarChar(50), category)
       );
-      return { status: 200, jsonBody: { recipes: result.recordset } };
+      // The ingredient list comes back as JSON text from SQL; turn it into an array.
+      const recipes = result.recordset.map(({ IngredientsJson, ...r }) => {
+        let ingredients = [];
+        try { ingredients = JSON.parse(IngredientsJson || '[]'); } catch { /* keep empty */ }
+        return { ...r, Ingredients: ingredients };
+      });
+      return { status: 200, jsonBody: { recipes } };
     } catch (err) {
       return serverError(context, err);
     }
@@ -73,8 +85,10 @@ app.http('recipesGet', {
          LEFT JOIN dbo.RecipePhotos p ON p.RecipeId = r.RecipeId AND p.IsCover = 1
          WHERE r.RecipeId = @id;
 
-         SELECT Quantity, Unit, Name, Note, Scales
-         FROM dbo.RecipeIngredients WHERE RecipeId = @id ORDER BY SortOrder;
+         SELECT i.Quantity, i.Unit, i.Name, i.Note, i.Scales, i.CatalogId, i.NameLang,
+                c.NameFi AS CatalogFi, c.NameEn AS CatalogEn
+         FROM dbo.RecipeIngredients i LEFT JOIN dbo.Ingredients c ON c.IngredientId = i.CatalogId
+         WHERE i.RecipeId = @id ORDER BY i.SortOrder;
 
          SELECT Instruction
          FROM dbo.RecipeSteps WHERE RecipeId = @id ORDER BY StepNumber;
@@ -102,14 +116,18 @@ app.http('recipesGet', {
   })
 });
 
-// Writes ingredients and steps for a recipe inside an open transaction.
-async function writeChildren(newRequest, id, recipe) {
+// Writes ingredients and steps for a recipe inside an open transaction,
+// linking every ingredient to the shared catalog (created there if new).
+async function writeChildren(newRequest, id, recipe, lang) {
   await newRequest().input('id', sql.Int, id).query(
     `DELETE FROM dbo.RecipeIngredients WHERE RecipeId = @id;
      DELETE FROM dbo.RecipeSteps WHERE RecipeId = @id;`
   );
   for (const [index, ing] of recipe.ingredients.entries()) {
+    const { catalogId, nameLang } = await resolveIngredient(newRequest, ing.name, lang);
     await newRequest()
+      .input('catalogId', sql.Int, catalogId)
+      .input('nameLang', sql.Char(2), nameLang)
       .input('id', sql.Int, id)
       .input('sort', sql.Int, index + 1)
       .input('quantity', sql.Decimal(10, 3), ing.quantity)
@@ -117,8 +135,8 @@ async function writeChildren(newRequest, id, recipe) {
       .input('name', sql.NVarChar(200), ing.name)
       .input('note', sql.NVarChar(200), ing.note)
       .input('scales', sql.Bit, ing.scales)
-      .query(`INSERT INTO dbo.RecipeIngredients (RecipeId, SortOrder, Quantity, Unit, Name, Note, Scales)
-              VALUES (@id, @sort, @quantity, @unit, @name, @note, @scales)`);
+      .query(`INSERT INTO dbo.RecipeIngredients (RecipeId, SortOrder, Quantity, Unit, Name, Note, Scales, CatalogId, NameLang)
+              VALUES (@id, @sort, @quantity, @unit, @name, @note, @scales, @catalogId, @nameLang)`);
   }
   for (const [index, instruction] of recipe.steps.entries()) {
     await newRequest()
@@ -147,8 +165,10 @@ app.http('recipesCreate', {
   authLevel: 'anonymous',
   route: 'recipes',
   handler: requireAuth(async (request, context) => {
-    const { value, errors } = validateRecipe(await readJson(request));
+    const body = await readJson(request);
+    const { value, errors } = validateRecipe(body);
     if (errors) return badRequest(errors);
+    const lang = body?.lang === 'en' ? 'en' : 'fi';
     try {
       const id = await transaction(async (newRequest) => {
         const inserted = await bindRecipe(newRequest(), value).query(
@@ -157,7 +177,7 @@ app.http('recipesCreate', {
            VALUES (@title, @description, @baseServings, @prep, @cook, @category, @tags, @addedBy, @tried)`
         );
         const newId = inserted.recordset[0].RecipeId;
-        await writeChildren(newRequest, newId, value);
+        await writeChildren(newRequest, newId, value, lang);
         return newId;
       });
       return { status: 201, jsonBody: { recipeId: id } };
@@ -174,8 +194,10 @@ app.http('recipesUpdate', {
   handler: requireAuth(async (request, context) => {
     const id = parseId(request.params.id);
     if (!id) return notFound();
-    const { value, errors } = validateRecipe(await readJson(request));
+    const body = await readJson(request);
+    const { value, errors } = validateRecipe(body);
     if (errors) return badRequest(errors);
+    const lang = body?.lang === 'en' ? 'en' : 'fi';
     try {
       const found = await transaction(async (newRequest) => {
         const updated = await bindRecipe(newRequest(), value).input('id', sql.Int, id).query(
@@ -186,7 +208,7 @@ app.http('recipesUpdate', {
            WHERE RecipeId = @id`
         );
         if (updated.rowsAffected[0] === 0) return false;
-        await writeChildren(newRequest, id, value);
+        await writeChildren(newRequest, id, value, lang);
         return true;
       });
       return found ? { status: 200, jsonBody: { recipeId: id } } : notFound();

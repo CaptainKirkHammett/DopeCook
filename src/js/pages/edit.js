@@ -5,16 +5,23 @@ import { readCache, writeCache, removeCache, keys, getPref, setPref } from '../c
 import { parseQuantity, formatQuantity } from '../quantity.js';
 import { resizePhoto, photoItemUrl, planPhotoChanges, MAX_PHOTOS } from '../photo.js';
 import { toast } from '../toast.js';
-import { t, unitChoices, categoryChoices, localNumber } from '../i18n.js';
+import { t, unitChoices, categoryChoices, localNumber, currentLang } from '../i18n.js';
+import { catalogName, catalogOtherName } from '../names.js';
 
 
-// Ingredient names used before (from /api/ingredients), for autofill.
+// The shared ingredient catalog (from /api/ingredients), for autofill.
+// Suggestions show this language's name, with the other language as a hint.
 let knownIngredients = [];
-const knownUnit = (name) =>
-  knownIngredients.find((k) => k.Name.toLowerCase() === String(name).trim().toLowerCase())?.Unit || '';
+const knownUnit = (name) => {
+  const key = String(name).trim().toLowerCase();
+  return knownIngredients.find((k) => [k.Name, k.NameFi, k.NameEn]
+    .some((n) => n && n.toLowerCase() === key))?.Unit || '';
+};
 
 function ingredientOptions() {
-  return knownIngredients.map((k) => el('option', { value: k.Name }));
+  return knownIngredients
+    .filter((k) => catalogName(k))
+    .map((k) => el('option', { value: catalogName(k), label: catalogOtherName(k) || null }));
 }
 
 /** Loads suggestions: the copy on this phone right away, then a quiet refresh. */
@@ -304,7 +311,8 @@ function buildForm(container, { id, state, onDirty }) {
       title: state.title, description: state.description, baseServings: servings,
       prepMinutes: state.prepMinutes, cookMinutes: state.cookMinutes,
       category: state.category, tags: state.tags, addedBy: state.addedBy, tried: state.tried,
-      ingredients, steps: state.steps
+      ingredients, steps: state.steps,
+      lang: currentLang() // which language new ingredient names are in, for the shared catalog
     };
 
     saveButton.disabled = true;

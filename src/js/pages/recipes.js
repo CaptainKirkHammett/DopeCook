@@ -115,7 +115,9 @@ function buildPage(container) {
     controls,
     results,
     installBox(),
-    canEdit() && el('p', { class: 'list-footer' }, el('a', { href: '#/deleted' }, t('list.deletedLink')))
+    canEdit() && el('p', { class: 'list-footer' },
+      el('a', { href: '#/ingredients' }, t('list.ingredientsLink')), ' · ',
+      el('a', { href: '#/deleted' }, t('list.deletedLink')))
   );
 
   return {

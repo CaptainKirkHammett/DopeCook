@@ -6,6 +6,7 @@ import { readCache, writeCache, removeCache, keys } from '../cache.js';
 import { formatQuantity, parseQuantity } from '../quantity.js';
 import { scaleQuantity, formatAmount } from '../scaling.js';
 import { t, displayUnit, localNumber } from '../i18n.js';
+import { ingredientLabel } from '../names.js';
 import { keepScreenOn, releaseScreen, wakeLockSupported } from '../wakelock.js';
 import { toast } from '../toast.js';
 import { photoUrl, photoItemUrl } from '../photo.js';
@@ -87,7 +88,7 @@ function ingredientItems(r, state) {
     const amount = [localNumber(formatAmount(scaled, ing.Unit)), displayUnit(ing.Unit)].filter(Boolean).join(' ');
     return tickable([
       amount && el('span', { class: 'amount' }, amount), amount && ' ',
-      el('span', {}, ing.Name),
+      el('span', {}, ingredientLabel(ing)),
       ing.Note && el('span', { class: 'muted' }, `, ${ing.Note}`)
     ], `i${i}`, state);
   });

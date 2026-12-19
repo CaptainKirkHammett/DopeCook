@@ -30,9 +30,10 @@ function endRequest(quiet) {
 }
 
 export class ApiError extends Error {
-  constructor(status, message) {
+  constructor(status, message, body = null) {
     super(message);
     this.status = status;
+    this.body = body; // the server's JSON, e.g. { conflictId } on a 409
   }
 }
 
@@ -69,7 +70,7 @@ export async function api(path, { method = 'GET', body, redirectOn401 = true, qu
     if (!res.ok) {
       // Common errors in the interface language; others keep the server's (English) message.
       const known = { 403: 'err.readOnly', 404: 'err.notFound', 500: 'err.generic', 503: 'err.waking' }[res.status];
-      throw new ApiError(res.status, known && res.status !== 404 ? t(known) : (data?.error || t('err.generic')));
+      throw new ApiError(res.status, known && res.status !== 404 ? t(known) : (data?.error || t('err.generic')), data);
     }
     return data;
   } finally {
