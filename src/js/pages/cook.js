@@ -49,6 +49,21 @@ function ideaPhoto(idea) {
   return figure;
 }
 
+/** Small bin icon (SVG built with DOM calls: no innerHTML). */
+function binIcon() {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('focusable', 'false');
+  for (const d of ['M4 7h16', 'M9 7V4h6v3', 'M6 7l1 13h10l1-13', 'M10 11v6', 'M14 11v6']) {
+    const path = document.createElementNS(ns, 'path');
+    path.setAttribute('d', d);
+    svg.append(path);
+  }
+  return svg;
+}
+
 /**
  * Suggestions for the "what do you have" box: ingredient names from the server (most used first),
  * plus any names in the recipe list, without duplicates (case/accent-insensitive).
@@ -237,7 +252,13 @@ export async function cookPage({ container, isActive }) {
       el('button', { type: 'button', 'aria-label': t('cook.removeChip', { name: h }), onclick: () => {
         have = have.filter((x) => x !== h); save(); draw();
       } }, '✕')
-    )));
+    )),
+    // Clear all: a bin icon right after the last ingredient.
+    have.length > 0 && el('li', { class: 'have-clear' },
+      el('button', {
+        type: 'button', 'aria-label': t('cook.clearAll'), title: t('cook.clearAll'),
+        onclick: () => { have = []; save(); draw(); }
+      }, binIcon())));
     if (!have.length) {
       lastMatches = [];
       selected.clear();
@@ -308,8 +329,7 @@ export async function cookPage({ container, isActive }) {
     suggestions,
     chips,
     el('div', { class: 'cook-options' },
-      el('label', { class: 'check' }, basicsBox, t('cook.basics')),
-      el('button', { type: 'button', class: 'link-button small', onclick: () => { have = []; save(); draw(); } }, t('cook.clearAll'))
+      el('label', { class: 'check' }, basicsBox, t('cook.basics'))
     ),
     el('div', { class: 'own-head' }, ownToggle),
     ownBox,

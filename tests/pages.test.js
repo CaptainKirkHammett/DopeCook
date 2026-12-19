@@ -293,6 +293,10 @@ test('frontend pages render and talk to the API correctly', async (t) => {
     assert.match(cards[1].textContent, /Missing: flour/);
     assert.equal(cards[0].querySelector('a').getAttribute('href'), '#/recipes/1');
     assert.deepEqual(JSON.parse(dom.window.localStorage.getItem('dc:pref:pantry')), ['Eggs', 'milk', 'butter'], 'remembered');
+    const bin = $('.have-chips .have-clear button');
+    assert.ok(bin && bin.querySelector('svg'), 'clear-all is a bin icon after the last ingredient');
+    assert.equal(bin.getAttribute('aria-label'), 'Clear all');
+    assert.equal($('.have-chips').lastElementChild.className, 'have-clear');
 
     // shopping list: tick recipes, copy their missing ingredients one per line
     let copied = null;
