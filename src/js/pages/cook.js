@@ -4,9 +4,26 @@
 import { api } from '../api.js';
 import { el, render } from '../dom.js';
 import { readCache, writeCache, keys, getPref, setPref } from '../cache.js';
-import { matchRecipes, splitTyped } from '../matching.js';
+import { matchRecipes, splitTyped, ingredientList } from '../matching.js';
 import { canEdit, isAiEnabled } from '../session.js';
 import { normalize } from '../search.js';
+
+/**
+ * Suggestions for the "what do you have" box: ingredient names from the server (most used first),
+ * plus any names in the recipe list, without duplicates (case/accent-insensitive).
+ */
+export function suggestionNames(known, recipes) {
+  const seen = new Set();
+  const out = [];
+  const add = (name) => {
+    const n = String(name ?? '').trim();
+    const key = normalize(n);
+    if (n && !seen.has(key)) { seen.add(key); out.push(n); }
+  };
+  known.forEach((k) => add(k.Name));
+  recipes.forEach((r) => ingredientList(r).forEach(add));
+  return out;
+}
 
 function progress(have, total) {
   const pct = Math.round((have / total) * 100);
@@ -98,7 +115,8 @@ export async function cookPage({ container, isActive }) {
   let recipes = readCache(keys.list) || [];
   let have = Array.isArray(getPref('pantry')) ? getPref('pantry') : [];
   let ignoreBasics = getPref('ignoreBasics') !== false;
-  const known = readCache(keys.ingredients) || [];
+  let known = readCache(keys.ingredients) || [];
+  const suggestions = el('datalist', { id: 'have-suggestions' });
 
   const input = el('input', {
     id: 'have-input', type: 'text', list: 'have-suggestions', autocomplete: 'off', enterkeyhint: 'done',
@@ -120,7 +138,15 @@ export async function cookPage({ container, isActive }) {
     draw();
   }
 
+  function drawSuggestions() {
+    const added = new Set(have.map(normalize));
+    render(suggestions, ...suggestionNames(known, recipes)
+      .filter((n) => !added.has(normalize(n)))
+      .map((n) => el('option', { value: n })));
+  }
+
   function draw() {
+    drawSuggestions();
     render(chips, ...have.map((h) => el('li', { class: 'have-chip' },
       el('span', {}, h),
       el('button', { type: 'button', 'aria-label': `Remove ${h}`, onclick: () => {
@@ -146,7 +172,10 @@ export async function cookPage({ container, isActive }) {
   input.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') { e.preventDefault(); addFromInput(); }
   });
-  input.addEventListener('input', () => { if (/[,;]/.test(input.value)) addFromInput(); });
+  input.addEventListener('input', (e) => {
+    // Tapping a suggestion adds it straight away; typing a comma adds what was typed.
+    if (e.inputType === 'insertReplacementText' || /[,;]/.test(input.value)) addFromInput();
+  });
   basicsBox.addEventListener('change', () => { ignoreBasics = basicsBox.checked; setPref('ignoreBasics', ignoreBasics); draw(); });
 
   render(container, el('section', { class: 'card cook' },
@@ -157,7 +186,7 @@ export async function cookPage({ container, isActive }) {
       input,
       el('button', { type: 'button', class: 'btn btn-primary btn-compact', onclick: addFromInput }, 'Add')
     ),
-    el('datalist', { id: 'have-suggestions' }, known.map((k) => el('option', { value: k.Name }))),
+    suggestions,
     chips,
     el('div', { class: 'cook-options' },
       el('label', { class: 'check' }, basicsBox, " Don't count basics (salt, pepper, oil, water, sugar)"),
@@ -168,6 +197,15 @@ export async function cookPage({ container, isActive }) {
     isAiEnabled() && aiSection(() => have, () => ignoreBasics, () => recipes)
   ));
   draw();
+
+  // Fresh ingredient suggestions in the background.
+  api('ingredients', { quiet: true })
+    .then((res) => {
+      known = res.ingredients;
+      writeCache(keys.ingredients, known);
+      if (isActive()) drawSuggestions();
+    })
+    .catch(() => { /* suggestions are optional */ });
 
   // Fresh list in the background (includes ingredient names for matching).
   try {

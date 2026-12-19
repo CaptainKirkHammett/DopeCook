@@ -263,12 +263,26 @@ test('frontend pages render and talk to the API correctly', async (t) => {
     assert.match($('.match-results').textContent, /Add what you have/);
     assert.equal($('.ai-section'), null, 'no AI button when AI is not set up');
 
+    const { suggestionNames } = await import('../src/js/pages/cook.js');
+    assert.deepEqual(
+      suggestionNames([{ Name: 'Butter' }, { Name: 'milk' }], [{ IngredientNames: 'butter | Crème | eggs' }, { IngredientNames: 'creme | milk' }]),
+      ['Butter', 'milk', 'Crème', 'eggs'], 'server names first, no case/accent duplicates');
+
+    // autofill: names from the recipe list right away, server list when it arrives
+    assert.equal($('#have-input').getAttribute('list'), 'have-suggestions');
+    const opts = () => $$('#have-suggestions option').map((o) => o.value);
+    assert.ok(opts().includes('flour') && opts().includes('salmon'), 'suggestions from recipes');
+
     const input = $('#have-input');
     input.value = 'Eggs, milk';
     input.dispatchEvent(new dom.window.Event('input')); // comma adds them
     assert.deepEqual($$('.have-chip span').map((s) => s.textContent), ['Eggs', 'milk']);
+    assert.equal(opts().includes('eggs'), false, 'already-added ingredients are not suggested');
+    assert.equal(opts().includes('milk'), false);
+    // picking a suggestion adds it immediately
     input.value = 'butter';
-    input.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Enter' }));
+    input.dispatchEvent(new dom.window.InputEvent('input', { inputType: 'insertReplacementText' }));
+    assert.equal(input.value, '');
     const cards = $$('.match-card');
     assert.deepEqual(cards.map((c) => c.querySelector('h3').textContent), ['Omelette', 'Pancakes']);
     assert.equal(cards[0].querySelector('.match-count').textContent, '3/3', 'salt is a basic');
