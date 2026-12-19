@@ -1,14 +1,19 @@
-// Recipe list. Shows the copy saved on this phone instantly, then refreshes quietly.
+// Recipe list with search and category filter. Shows the copy saved on this phone
+// instantly, then refreshes quietly. Filtering happens on the phone, so it's instant.
 import { api } from '../api.js';
 import { el, render } from '../dom.js';
 import { readCache, writeCache, keys } from '../cache.js';
 import { photoUrl } from '../photo.js';
 import { canEdit } from '../session.js';
+import { filterRecipes, categoriesOf } from '../search.js';
 
 export function minutesLabel(recipe) {
   const total = (recipe.PrepMinutes || 0) + (recipe.CookMinutes || 0);
   return total ? `${total} min` : null;
 }
+
+// Kept while you move between pages, so "back" returns to the same search.
+const filters = { query: '', category: '' };
 
 function recipeCard(recipe) {
   const meta = [minutesLabel(recipe), recipe.Category].filter(Boolean).join(' · ');
@@ -25,36 +30,101 @@ function recipeCard(recipe) {
   );
 }
 
-function view(recipes, { updating = false } = {}) {
-  const header = el('div', { class: 'page-actions' },
-    canEdit() && el('a', { class: 'btn btn-primary', href: '#/recipes/new' }, '+ Add recipe'),
-    updating && el('span', { class: 'muted small', 'aria-live': 'polite' }, 'Updating…')
-  );
-  const footer = canEdit() && el('p', { class: 'list-footer' }, el('a', { href: '#/deleted' }, 'Recently deleted'));
-  if (!recipes.length) {
-    return [header, el('section', { class: 'card empty' },
-      el('h2', {}, 'No recipes yet'),
-      el('p', {}, canEdit() ? 'Add the first one!' : 'Nothing has been added yet.')
-    ), footer];
+/**
+ * Builds the page once (so typing in the search box is never interrupted)
+ * and returns update(recipes) for when data arrives.
+ */
+function buildPage(container) {
+  let recipes = [];
+  const status = el('span', { class: 'muted small', 'aria-live': 'polite' });
+  const search = el('input', {
+    id: 'recipe-search', type: 'search', placeholder: 'Search recipes or ingredients',
+    autocomplete: 'off', enterkeyhint: 'search', 'aria-label': 'Search recipes', value: filters.query
+  });
+  const chips = el('div', { class: 'chips', role: 'group', 'aria-label': 'Filter by category' });
+  const count = el('p', { class: 'muted small result-count', 'aria-live': 'polite' });
+  const results = el('div');
+  const controls = el('div', { class: 'list-controls' }, search, chips, count);
+
+  function drawChips() {
+    const cats = categoriesOf(recipes);
+    if (filters.category && !cats.includes(filters.category)) filters.category = '';
+    const chip = (label, value) => el('button', {
+      type: 'button', class: 'chip', 'aria-pressed': String(filters.category === value),
+      onclick: () => { filters.category = filters.category === value && value ? '' : value; drawChips(); drawResults(); }
+    }, label);
+    render(chips, ...(cats.length > 1 ? [chip('All', ''), ...cats.map((c) => chip(c, c))] : []));
   }
-  return [header, el('ul', { class: 'recipe-grid' }, recipes.map(recipeCard)), footer];
+
+  function drawResults() {
+    if (!recipes.length) {
+      controls.hidden = true;
+      render(results, el('section', { class: 'card empty' },
+        el('h2', {}, 'No recipes yet'),
+        el('p', {}, canEdit() ? 'Add the first one!' : 'Nothing has been added yet.')
+      ));
+      return;
+    }
+    controls.hidden = false;
+    const shown = filterRecipes(recipes, filters);
+    const filtering = Boolean(filters.query.trim() || filters.category);
+    count.textContent = filtering ? `${shown.length} of ${recipes.length} recipes` : '';
+    if (!shown.length) {
+      render(results, el('section', { class: 'card empty' },
+        el('h2', {}, 'Nothing found'),
+        el('p', {}, 'Try another word, or ',
+          el('button', { type: 'button', class: 'link-button', onclick: () => {
+            filters.query = ''; filters.category = ''; search.value = ''; drawChips(); drawResults();
+          } }, 'clear the search'), '.')
+      ));
+      return;
+    }
+    render(results, el('ul', { class: 'recipe-grid' }, shown.map(recipeCard)));
+  }
+
+  search.addEventListener('input', () => { filters.query = search.value; drawResults(); });
+
+  render(container,
+    el('div', { class: 'page-actions' },
+      canEdit() && el('a', { class: 'btn btn-primary', href: '#/recipes/new' }, '+ Add recipe'),
+      status
+    ),
+    controls,
+    results,
+    canEdit() && el('p', { class: 'list-footer' }, el('a', { href: '#/deleted' }, 'Recently deleted'))
+  );
+
+  return {
+    update(list, { updating = false, error = '' } = {}) {
+      recipes = list;
+      status.textContent = updating ? 'Updating…' : '';
+      status.classList.toggle('error', Boolean(error));
+      if (error) status.textContent = `Showing the saved copy. ${error}`;
+      drawChips();
+      drawResults();
+    }
+  };
 }
 
 export async function recipesPage({ container, isActive }) {
   const cached = readCache(keys.list);
-  if (cached) render(container, ...view(cached, { updating: true }));
-  else render(container, el('p', { class: 'status' }, 'Loading recipes…'));
+  let page = null;
+  if (cached) {
+    page = buildPage(container);
+    page.update(cached, { updating: true });
+  } else {
+    render(container, el('p', { class: 'status' }, 'Loading recipes…'));
+  }
 
   try {
     const { recipes } = await api('recipes', { quiet: Boolean(cached) });
     writeCache(keys.list, recipes);
-    if (isActive()) render(container, ...view(recipes));
+    if (!isActive()) return;
+    if (!page) page = buildPage(container);
+    page.update(recipes);
   } catch (err) {
     if (err.status === 401 || !isActive()) return;
-    if (cached) {
-      render(container, ...view(cached), el('p', { class: 'status error' }, `Showing the saved copy. ${err.message}`));
-    } else {
-      render(container, el('p', { class: 'status error' }, err.message));
-    }
+    if (page) page.update(cached, { error: err.message });
+    else render(container, el('p', { class: 'status error' }, err.message));
   }
 }

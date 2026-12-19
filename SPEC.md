@@ -128,8 +128,8 @@ Schema lives in `db/migrations/NNN_description.sql`, applied by hand in the Azur
 
 ### 6.1 Recipe list (home)
 - Card grid: photo (or a neutral placeholder), title, total time, category.
-- Search box: matches title, tags and ingredient names.
-- Filter by category.
+- Search box: matches title, category, tags and ingredient names; every word must match; accent-insensitive. Filtering runs on the phone over the cached list (instant, works while the database sleeps). The list API returns `Tags` and `IngredientNames` for this.
+- Filter by category: chips built from the categories in use (shown when there are 2+). The search is kept when you open a recipe and come back.
 - Hidden recipes excluded.
 
 ### 6.2 Recipe view

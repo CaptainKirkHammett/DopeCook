@@ -202,6 +202,48 @@ test('frontend pages render and talk to the API correctly', async (t) => {
     assert.ok(dom.window.localStorage.getItem('dc:recipes:ingredients'), 'kept on the phone for next time');
   });
 
+  await t.test('search box and category chips filter the list instantly', async () => {
+    responses['GET /api/recipes'] = [200, { recipes: [
+      { RecipeId: 1, Title: 'Salmon soup', Category: 'Soup', IngredientNames: 'salmon | cream' },
+      { RecipeId: 2, Title: 'Pancakes', Category: 'Breakfast', IngredientNames: 'milk | flour | egg' },
+      { RecipeId: 3, Title: 'Pea soup', Category: 'Soup', IngredientNames: 'peas' }
+    ] }];
+    await go(dom, '#/');
+    const titles = () => $$('.recipe-card h3').map((h) => h.textContent);
+    assert.deepEqual(titles(), ['Salmon soup', 'Pancakes', 'Pea soup']);
+    assert.deepEqual($$('.chip').map((b) => b.textContent), ['All', 'Soup', 'Breakfast']);
+
+    const search = $('#recipe-search');
+    search.focus();
+    search.value = 'flour';
+    search.dispatchEvent(new dom.window.Event('input'));
+    assert.deepEqual(titles(), ['Pancakes'], 'ingredient search');
+    assert.equal(dom.window.document.activeElement, search, 'typing keeps focus');
+    assert.match($('.result-count').textContent, /1 of 3/);
+
+    search.value = '';
+    search.dispatchEvent(new dom.window.Event('input'));
+    $$('.chip').find((b) => b.textContent === 'Soup').click();
+    assert.deepEqual(titles(), ['Salmon soup', 'Pea soup']);
+    assert.equal($$('.chip').find((b) => b.textContent === 'Soup').getAttribute('aria-pressed'), 'true');
+
+    search.value = 'zzz';
+    search.dispatchEvent(new dom.window.Event('input'));
+    assert.match($('#app').textContent, /Nothing found/);
+    $('.link-button').click();
+    assert.deepEqual(titles(), ['Salmon soup', 'Pancakes', 'Pea soup'], 'clear the search resets both');
+
+    // the search survives going to a recipe and back
+    search.value = 'pea';
+    search.dispatchEvent(new dom.window.Event('input'));
+    await go(dom, '#/recipes/7');
+    await go(dom, '#/');
+    assert.equal($('#recipe-search').value, 'pea');
+    assert.deepEqual(titles(), ['Pea soup']);
+    $('#recipe-search').value = '';
+    $('#recipe-search').dispatchEvent(new dom.window.Event('input'));
+  });
+
   await t.test('no stray false/null text on any page', async () => {
     for (const hash of ['#/', '#/recipes/new', '#/recipes/7', '#/recipes/7/edit', '#/deleted']) {
       await go(dom, hash);

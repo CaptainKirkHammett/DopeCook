@@ -29,7 +29,10 @@ app.http('recipesList', {
       const category = (request.query.get('category') || '').trim().slice(0, 50);
 
       const result = await query(
-        `SELECT r.RecipeId, r.Title, r.Category, r.PrepMinutes, r.CookMinutes, r.BaseServings,
+        `SELECT r.RecipeId, r.Title, r.Category, r.Tags, r.PrepMinutes, r.CookMinutes, r.BaseServings,
+                -- ingredient names, so the phone can search them without another request
+                (SELECT STRING_AGG(CAST(i.Name AS NVARCHAR(MAX)), N' | ')
+                 FROM dbo.RecipeIngredients i WHERE i.RecipeId = r.RecipeId) AS IngredientNames,
                 CAST(CASE WHEN p.RecipeId IS NULL THEN 0 ELSE 1 END AS BIT) AS HasPhoto,
                 p.UploadedAt AS PhotoUpdatedAt, r.UpdatedAt
          FROM dbo.Recipes r
