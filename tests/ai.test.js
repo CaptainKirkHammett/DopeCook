@@ -76,3 +76,11 @@ test('thinking models: room for the answer, fences stripped, cut-off answers exp
   assert.equal(r.finishReason, 'length');
   assert.throws(() => parseSuggestions(r.content, [1]), /expected format/);
 });
+
+test('asks for 10 new ideas and keeps up to 10', async () => {
+  const { buildMessages, parseSuggestions, IDEA_COUNT } = await import('../api/src/lib/ai.js');
+  assert.equal(IDEA_COUNT, 10);
+  assert.match(buildMessages(['egg'], [])[0].content, /exactly 10 different/);
+  const ideas = Array.from({ length: 12 }, (_, i) => ({ title: `Idea ${i}`, ingredients: ['egg'], method: 'Cook.' }));
+  assert.equal(parseSuggestions(JSON.stringify({ familyMatches: [], newIdeas: ideas }), []).newIdeas.length, 10);
+});

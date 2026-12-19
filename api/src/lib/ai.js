@@ -8,6 +8,7 @@ export const MAX_RECIPES_IN_PROMPT = 150;
 // against this limit, so 1000 cut their JSON short. It's a ceiling, not a cost: a normal answer
 // is still ~500-800 tokens.
 export const MAX_TOKENS = 4000;
+export const IDEA_COUNT = 10;
 
 export function aiConfig(env = process.env) {
   const { AI_ENDPOINT: endpoint, AI_API_KEY: key, AI_MODEL: model } = env;
@@ -40,9 +41,9 @@ export function buildMessages(have, recipes, { ignoreBasics = true, lang = 'en' 
   });
   const system = [
     'You help a family decide what to cook. Answer with JSON only, no other text, in exactly this shape:',
-    '{"familyMatches":[{"recipeId":123,"reason":"short reason"}],"newIdeas":[{"title":"...","ingredients":["..."],"method":"2-3 short sentences"}]}',
+    '{"familyMatches":[{"recipeId":123,"reason":"short reason"}],"newIdeas":[{"title":"...","ingredients":["..."],"method":"1-2 short sentences"}]}',
     'familyMatches: up to 5 recipes from the family list that fit best what they have (use the numeric id from the list). Empty if none fit.',
-    'newIdeas: up to 3 simple dishes that mainly use what they have; assume salt, pepper, oil and water are available.',
+    `newIdeas: exactly ${IDEA_COUNT} different simple dishes that mainly use what they have (vary the style: soups, pasta, salads, oven dishes, snacks…); assume salt, pepper, oil and water are available. Keep each method to 1-2 sentences and list at most 8 ingredients.`,
     'Keep it short and practical.',
     lang === 'fi'
       ? 'Write reasons, titles, ingredients and methods in Finnish (suomeksi).'
@@ -85,7 +86,7 @@ export function parseSuggestions(content, validIds) {
       method: text(i?.method, 600)
     }))
     .filter((i) => i.title)
-    .slice(0, 3);
+    .slice(0, IDEA_COUNT);
   return { familyMatches, newIdeas };
 }
 
