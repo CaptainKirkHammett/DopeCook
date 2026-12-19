@@ -155,7 +155,7 @@ export async function cookPage({ container, isActive }) {
     if (!items.length) return;
     const ok = await copyLines(items);
     toast(ok
-      ? `Copied ${items.length} item${items.length === 1 ? '' : 's'} — paste into a Google Keep checklist.`
+      ? `Copied ${items.length} item${items.length === 1 ? '' : 's'}. In a Google Keep checklist, long-press → Paste (not the keyboard's paste button).`
       : "Couldn't copy on this phone. Long-press to copy the list below.", { timeoutMs: 9000 });
     if (!ok) render(copyBar, copyButton, el('pre', { class: 'copy-fallback' }, items.join('\n')));
   });

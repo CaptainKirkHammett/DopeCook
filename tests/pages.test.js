@@ -317,7 +317,7 @@ test('frontend pages render and talk to the API correctly', async (t) => {
     await tick();
     assert.deepEqual(selectionCopied, ['LI:flour'], 'copied as a selected <ul><li> list, like copying from a web page');
     assert.equal($('.copy-source'), null, 'the off-screen list is removed again');
-    assert.match($('.toast').textContent, /Google Keep checklist/);
+    assert.match($('.toast').textContent, /long-press → Paste/);
     // the tick survives adding more ingredients
     input.value = 'eggs, milk,';
     input.dispatchEvent(new dom.window.Event('input'));
