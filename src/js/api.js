@@ -47,12 +47,17 @@ export async function api(path, { method = 'GET', body, redirectOn401 = true, qu
     const headers = { Accept: 'application/json' };
     if (isBlob) headers['Content-Type'] = body.type || 'application/octet-stream';
     else if (body !== undefined) headers['Content-Type'] = 'application/json';
-    const res = await fetch(`/api/${path}`, {
-      method,
-      credentials: 'same-origin',
-      headers,
-      body: body === undefined ? undefined : (isBlob ? body : JSON.stringify(body))
-    });
+    let res;
+    try {
+      res = await fetch(`/api/${path}`, {
+        method,
+        credentials: 'same-origin',
+        headers,
+        body: body === undefined ? undefined : (isBlob ? body : JSON.stringify(body))
+      });
+    } catch {
+      throw new ApiError(0, navigator.onLine === false ? "You're offline." : "Can't reach the recipe book right now.");
+    }
     let data = null;
     try { data = await res.json(); } catch { /* no JSON body */ }
 

@@ -10,7 +10,10 @@
       "/js/*",
       "/fonts/*",
       "/*.{png,jpg,jpeg,webp,svg,ico,json,woff2}",
-      "/robots.txt"
+      "/robots.txt",
+      "/sw.js",
+      "/manifest.webmanifest",
+      "/icons/*"
     ]
   },
   "globalHeaders": {
@@ -22,9 +25,17 @@
   },
   "mimeTypes": {
     ".js": "text/javascript",
-    ".woff2": "font/woff2"
+    ".woff2": "font/woff2",
+    ".webmanifest": "application/manifest+json"
   },
   "routes": [
+    {
+      "route": "/sw.js",
+      "headers": {
+        "Cache-Control": "no-cache",
+        "Service-Worker-Allowed": "/"
+      }
+    },
     {
       "route": "/fonts/*",
       "headers": {

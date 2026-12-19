@@ -13,6 +13,7 @@ import { releaseScreen } from './wakelock.js';
 import { closeLightbox } from './lightbox.js';
 import { canEdit, setRole, onRoleChange, setAiEnabled } from './session.js';
 import { cookPage } from './pages/cook.js';
+import { registerServiceWorker, clearPhotoCache } from './pwa.js';
 import { loginPage } from './pages/login.js';
 import { recipesPage } from './pages/recipes.js';
 import { recipePage } from './pages/recipe.js';
@@ -60,10 +61,12 @@ async function route() {
 logoutButton.addEventListener('click', async () => {
   try { await api('logout', { method: 'POST', redirectOn401: false, quiet: true }); } catch { /* ignore */ }
   clearRecipeCache();
+  clearPhotoCache();
   setRole('editor'); // forget the role; the next login decides
   location.hash = '#/login';
 });
 
+registerServiceWorker();
 window.addEventListener('hashchange', route);
 onRoleChange(() => { if (location.hash !== '#/login') route(); });
 route();

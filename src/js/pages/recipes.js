@@ -6,6 +6,7 @@ import { readCache, writeCache, keys } from '../cache.js';
 import { photoUrl } from '../photo.js';
 import { canEdit } from '../session.js';
 import { filterRecipes, categoriesOf } from '../search.js';
+import { canInstall, onInstallAvailability, promptInstall, isInstalled } from '../pwa.js';
 
 export function minutesLabel(recipe) {
   const total = (recipe.PrepMinutes || 0) + (recipe.CookMinutes || 0);
@@ -28,6 +29,17 @@ function recipeCard(recipe) {
       )
     )
   );
+}
+
+/** "Install app" button (Android Chrome); a hint for other browsers; nothing once installed. */
+function installBox() {
+  if (isInstalled()) return null;
+  const button = el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => promptInstall() }, '📲 Install app');
+  const box = el('div', { class: 'install-box' }, button);
+  const sync = (available) => { box.hidden = !available; };
+  sync(canInstall());
+  onInstallAvailability(sync);
+  return box;
 }
 
 /**
@@ -92,6 +104,7 @@ function buildPage(container) {
     ),
     controls,
     results,
+    installBox(),
     canEdit() && el('p', { class: 'list-footer' }, el('a', { href: '#/deleted' }, 'Recently deleted'))
   );
 
