@@ -226,7 +226,7 @@ const STRINGS = {
     'cook.newIdeas': 'Uusia ideoita',
     'cook.uses': 'Käyttää: ',
     'cook.findRecipes': ({ name }) => `Hae englanninkielisiä reseptejä Googlesta: ${name}`,
-    'cook.saveIdea': 'Tallenna uutena reseptinä',
+    'cook.saveIdea': 'Tallenna resepti',
     'cook.noIdeas': 'Ei ideoita tällä kertaa. Kokeile lisätä raaka-aineita.',
     'cook.remaining': ({ n }) => `${n} tekoälypyyntöä jäljellä tänään.`,
     'cook.worksWithoutAi': 'Yllä olevat osumat toimivat ilman tekoälyä.'
@@ -427,7 +427,7 @@ const STRINGS = {
     'cook.newIdeas': 'New ideas',
     'cook.uses': 'Uses: ',
     'cook.findRecipes': ({ name }) => `Search Google for English recipes: ${name}`,
-    'cook.saveIdea': 'Save as new recipe',
+    'cook.saveIdea': 'Save recipe',
     'cook.noIdeas': 'No ideas this time. Try adding more ingredients.',
     'cook.remaining': ({ n }) => `${n} AI requests left today.`,
     'cook.worksWithoutAi': 'The matches above work without AI.'

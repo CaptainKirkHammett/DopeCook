@@ -41,9 +41,9 @@ export function buildMessages(have, recipes, { ignoreBasics = true, lang = 'en' 
   });
   const system = [
     'You help a family decide what to cook. Answer with JSON only, no other text, in exactly this shape:',
-    '{"familyMatches":[{"recipeId":123,"reason":"short reason"}],"newIdeas":[{"title":"...","nativeName":"e.g. Palak Paneer","nativeScript":"e.g. पालक पनीर","cuisine":"e.g. Indian","ingredients":["..."],"description":"1-2 sentences about the dish"}]}',
+    '{"familyMatches":[{"recipeId":123,"reason":"short reason"}],"newIdeas":[{"title":"...","nativeName":"e.g. Palak Paneer","cuisine":"e.g. Indian","ingredients":["..."],"description":"1-2 sentences about the dish"}]}',
     'familyMatches: up to 5 recipes from the family list that fit best what they have (use the numeric id from the list). Empty if none fit.',
-    `newIdeas: exactly ${IDEA_COUNT} different simple dishes that mainly use what they have from many different cuisines: spread them across Scandinavian/Finnish, other European (Italian, French, Spanish, Greek…), Indian, Chinese, Japanese or Korean, Thai or Vietnamese, Middle Eastern/Arabic, Mexican or Latin American and African cooking, with at most 2 from the same cuisine; name the cuisine in "cuisine". For each idea also give "nativeName": the authentic name of the dish as people call it in its home country, written in Latin letters without tone marks (e.g. "Mapo Doufu", "Shakshuka", "Kaalikääryleet"), and "nativeScript": the name in the original script only if that cuisine uses a non-Latin script (e.g. "麻婆豆腐", "شكشوكة"), otherwise "". Prefer well-known, popular dishes that home cooks consistently rate highly over unusual combinations, and use the dish's usual name so it is easy to look up; assume salt, pepper, oil and water are available. In "description", describe the dish itself in 1-2 sentences (what it is, its taste and texture, where and when it is eaten), not how to cook it. List at most 8 ingredients.`,
+    `newIdeas: exactly ${IDEA_COUNT} different simple dishes that mainly use what they have from many different cuisines: spread them across Scandinavian/Finnish, other European (Italian, French, Spanish, Greek…), Indian, Chinese, Japanese or Korean, Thai or Vietnamese, Middle Eastern/Arabic, Mexican or Latin American and African cooking, with at most 2 from the same cuisine; name the cuisine in "cuisine". For each idea also give "nativeName": the authentic name of the dish as people call it in its home country, written only in Latin (English) letters, without tone marks or other scripts (e.g. "Mapo Doufu", "Shakshuka", "Kaalikääryleet"). Prefer well-known, popular dishes that home cooks consistently rate highly over unusual combinations, and use the dish's usual name so it is easy to look up; assume salt, pepper, oil and water are available. In "description", describe the dish itself in 1-2 sentences (what it is, its taste and texture, where and when it is eaten), not how to cook it. List at most 8 ingredients.`,
     'Keep it short and practical.',
     lang === 'fi'
       ? 'Write reasons, titles, ingredients and methods in Finnish (suomeksi).'
@@ -83,7 +83,6 @@ export function parseSuggestions(content, validIds) {
     .map((i) => ({
       title: text(i?.title, 120),
       nativeName: text(i?.nativeName, 120),
-      nativeScript: text(i?.nativeScript, 80),
       cuisine: text(i?.cuisine, 40),
       ingredients: (Array.isArray(i?.ingredients) ? i.ingredients : []).map((x) => text(x, 100)).filter(Boolean).slice(0, 20),
       description: text(i?.description ?? i?.method, 400)

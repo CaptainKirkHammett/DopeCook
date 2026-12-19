@@ -124,7 +124,6 @@ function aiSection(getHave, getIgnoreBasics, recipes) {
         ...res.newIdeas.map((idea) => el('article', { class: 'idea' },
           // Authentic name in the title font; the translated name below it when they differ.
           el('h4', { class: 'idea-name' }, idea.nativeName || idea.title),
-          idea.nativeScript && el('p', { class: 'idea-script' }, idea.nativeScript),
           idea.nativeName && normalize(idea.nativeName) !== normalize(idea.title) && el('p', { class: 'idea-title' }, idea.title),
           idea.cuisine && el('p', { class: 'idea-cuisine' }, idea.cuisine),
           idea.description && el('p', { class: 'idea-description' }, idea.description),

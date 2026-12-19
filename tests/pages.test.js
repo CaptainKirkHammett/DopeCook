@@ -358,7 +358,7 @@ test('frontend pages render and talk to the API correctly', async (t) => {
     assert.ok(search.querySelector('svg'), 'icon, not a long text link');
 
     // save an idea as a new recipe draft
-    [...$$('.idea button')].find((b) => /Save as new recipe/.test(b.textContent)).click();
+    [...$$('.idea button')].find((b) => /Save recipe/.test(b.textContent)).click();
     await tick();
     assert.equal(dom.window.location.hash, '#/recipes/new');
     assert.equal($('#f-title').value, 'Egg fried rice');
