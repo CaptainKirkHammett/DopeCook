@@ -17,11 +17,11 @@ test('normalize lowercases and strips accents', () => {
   assert.equal(normalize(null), '');
 });
 
-test('search matches title, tags, category and ingredients; every word must match', () => {
+test('search matches title, category and ingredients (not tags); every word must match', () => {
   assert.deepEqual(ids(filterRecipes(recipes, { query: 'soup' })), [1, 4]);
   assert.deepEqual(ids(filterRecipes(recipes, { query: 'cream' })), [1, 3], 'ingredient match');
   assert.deepEqual(ids(filterRecipes(recipes, { query: 'creme' })), [3], 'accent-insensitive');
-  assert.deepEqual(ids(filterRecipes(recipes, { query: 'winter' })), [1], 'tag match');
+  assert.deepEqual(ids(filterRecipes(recipes, { query: 'winter' })), [], 'tags are no longer searched');
   assert.deepEqual(ids(filterRecipes(recipes, { query: 'cream dill' })), [1], 'all words');
   assert.deepEqual(ids(filterRecipes(recipes, { query: '   ' })), [1, 2, 3, 4, 5]);
   assert.equal(matchesQuery(recipes[4], 'anything'), false, 'missing fields are fine');

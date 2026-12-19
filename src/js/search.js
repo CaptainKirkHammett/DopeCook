@@ -6,13 +6,13 @@ import { termKey, searchAliases } from './terms.js';
 
 export { normalize };
 
-/** All words must appear somewhere in the title, category, tags or ingredient names. */
+/** All words must appear somewhere in the title, category or ingredient names. */
 export function matchesQuery(recipe, query) {
   const words = normalize(query).split(/\s+/).filter(Boolean);
   if (!words.length) return true;
-  // Known categories/tags also match in the other language ("soup" finds "Keitto").
-  const haystack = normalize([recipe.Title, recipe.Category, recipe.Tags, recipe.IngredientNames,
-    ...searchAliases(recipe.Category, recipe.Tags)].filter(Boolean).join(' | '));
+  // Known categories also match in the other language ("soup" finds "Keitto").
+  const haystack = normalize([recipe.Title, recipe.Category, recipe.IngredientNames,
+    ...searchAliases(recipe.Category)].filter(Boolean).join(' | '));
   return words.every((w) => haystack.includes(w));
 }
 

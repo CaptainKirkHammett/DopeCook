@@ -6,7 +6,7 @@ import { readCache, writeCache, removeCache, keys } from '../cache.js';
 import { formatQuantity, parseQuantity } from '../quantity.js';
 import { scaleQuantity, formatAmount } from '../scaling.js';
 import { t, displayUnit, localNumber, currentLang } from '../i18n.js';
-import { termLabel, tagsLabel } from '../terms.js';
+import { termLabel } from '../terms.js';
 import { ingredientLabel } from '../names.js';
 import { keepScreenOn, releaseScreen, wakeLockSupported } from '../wakelock.js';
 import { toast } from '../toast.js';
@@ -203,7 +203,6 @@ function view(r, state, { updating = false } = {}) {
     photoGallery(r),
     stepsList && el('h3', {}, t('recipe.steps')),
     stepsList,
-    r.Tags && el('p', { class: 'muted small' }, t('recipe.tags', { tags: tagsLabel(r.Tags, currentLang()) })),
     !state.cooking && canEdit() && el('div', { class: 'page-actions' },
       el('a', { class: 'btn btn-primary', href: `#/recipes/${r.RecipeId}/edit` }, t('recipe.edit')),
       el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => deleteRecipe(r.RecipeId) }, t('recipe.delete'))

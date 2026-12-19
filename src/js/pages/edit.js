@@ -48,7 +48,7 @@ function toState(r) {
   if (!r) {
     return {
       title: '', description: '', baseServings: '4', prepMinutes: '', cookMinutes: '',
-      category: '', tags: '', addedBy: getPref('addedBy') || '', tried: true,
+      category: '', addedBy: getPref('addedBy') || '', tried: true,
       ingredients: [emptyIngredient(), emptyIngredient(), emptyIngredient()],
       steps: [''],
       photos: { items: [], removed: [], coverKey: null, coverTouched: false }
@@ -61,7 +61,6 @@ function toState(r) {
     prepMinutes: r.PrepMinutes ?? '',
     cookMinutes: r.CookMinutes ?? '',
     category: r.Category || '',
-    tags: r.Tags || '',
     addedBy: r.AddedBy || getPref('addedBy') || '',
     tried: !(r.Tried === false || r.Tried === 0),
     ingredients: r.ingredients.length
@@ -310,7 +309,7 @@ function buildForm(container, { id, state, onDirty }) {
     const body = {
       title: state.title, description: state.description, baseServings: servings,
       prepMinutes: state.prepMinutes, cookMinutes: state.cookMinutes,
-      category: state.category, tags: state.tags, addedBy: state.addedBy, tried: state.tried,
+      category: state.category, addedBy: state.addedBy, tried: state.tried,
       ingredients, steps: state.steps,
       lang: currentLang() // which language new ingredient names are in, for the shared catalog
     };
@@ -351,7 +350,6 @@ function buildForm(container, { id, state, onDirty }) {
       field('f-category', t('edit.category'), textInput('category', { list: 'categories' })),
       field('f-addedBy', t('edit.addedBy'), textInput('addedBy', { autocomplete: 'name' }))
     ),
-    field('f-tags', t('edit.tags'), textInput('tags')),
     triedField(state, onDirty),
     el('h3', {}, t('edit.photos')),
     photoField(state, onDirty),

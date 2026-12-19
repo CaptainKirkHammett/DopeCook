@@ -1,4 +1,4 @@
-// Common categories and tags in Finnish and English (the "light" translation: a fixed list).
+// Common categories (and a few descriptive words) in Finnish and English (the "light" translation: a fixed list).
 // Known words switch language with the interface; anything else is shown as typed.
 // Pure (no DOM), unit-tested. Each entry: [Finnish forms…], [English forms…]; the first form is shown.
 import { normalize } from './search-normalize.js';
@@ -98,14 +98,7 @@ export function termAliases(text) {
   return hit ? [...PAIRS[hit.i][0], ...PAIRS[hit.i][1]] : [];
 }
 
-const splitTags = (tags) => String(tags ?? '').split(/[,;]/).map((s) => s.trim()).filter(Boolean);
-
-/** A tags string ("kala, talvi") in the given language ("fish, winter"). */
-export function tagsLabel(tags, lang) {
-  return splitTags(tags).map((t) => termLabel(t, lang)).join(', ');
-}
-
-/** All alias words for a category + tags, for search. */
-export function searchAliases(category, tags) {
-  return [category, ...splitTags(tags)].flatMap(termAliases);
+/** All known names of a category (both languages), for search. */
+export function searchAliases(category) {
+  return termAliases(category);
 }

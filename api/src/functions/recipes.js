@@ -204,7 +204,7 @@ app.http('recipesUpdate', {
         const updated = await bindRecipe(newRequest(), value).input('id', sql.Int, id).query(
           `UPDATE dbo.Recipes
            SET Title = @title, Description = @description, BaseServings = @baseServings,
-               PrepMinutes = @prep, CookMinutes = @cook, Category = @category, Tags = @tags,
+               PrepMinutes = @prep, CookMinutes = @cook, Category = @category, Tags = COALESCE(@tags, Tags), -- tags are no longer edited; keep old ones
                AddedBy = @addedBy, Tried = @tried, UpdatedAt = SYSUTCDATETIME()
            WHERE RecipeId = @id`
         );
