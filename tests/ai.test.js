@@ -60,3 +60,19 @@ test('callChat sends a standard request and maps errors to friendly messages', a
   await assert.rejects(callChat([], config, { fetchImpl: status(500) }), /problem \(500\)/);
   await assert.rejects(callChat([], config, { fetchImpl: async () => { throw new Error('net'); } }), /in time/);
 });
+
+test('thinking models: room for the answer, fences stripped, cut-off answers explained', async () => {
+  const { parseSuggestions, checkFinished, MAX_TOKENS, callChat } = await import('../api/src/lib/ai.js');
+  assert.ok(MAX_TOKENS >= 4000);
+  const fenced = '```json\n{"familyMatches":[{"recipeId":1,"reason":"ok"}],"newIdeas":[]}\n```';
+  assert.equal(parseSuggestions(fenced, [1]).familyMatches.length, 1);
+  assert.throws(() => checkFinished('length'), /cut short/);
+  assert.doesNotThrow(() => checkFinished('stop'));
+  const fakeFetch = async (_url, opts) => ({
+    ok: true, status: 200,
+    json: async () => ({ choices: [{ message: { content: '{"familyMatches":[' }, finish_reason: 'length' }], sent: JSON.parse(opts.body) })
+  });
+  const r = await callChat([], { endpoint: 'x', key: 'k', model: 'm' }, { fetchImpl: fakeFetch });
+  assert.equal(r.finishReason, 'length');
+  assert.throws(() => parseSuggestions(r.content, [1]), /expected format/);
+});

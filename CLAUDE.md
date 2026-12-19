@@ -11,7 +11,7 @@ Read `SPEC.md` for the full product spec. This file covers how to work in the re
 - Frontend: plain HTML/CSS/JS ES modules in `/src`. **No build step, no framework, no bundler.**
 - API: Azure Functions (Node.js 20, v4 programming model) in `/api`, managed by Azure Static Web Apps.
 - Database: Azure SQL Database (T-SQL), serverless free offer. Driver: `mssql` npm package.
-- AI: any OpenAI-compatible Chat Completions API, called with plain `fetch` from `/api` only. Default provider is GitHub Models (free). **No vendor AI SDKs** — the provider must stay swappable via `AI_ENDPOINT` / `AI_API_KEY` / `AI_MODEL`.
+- AI: any OpenAI-compatible Chat Completions API, called with plain `fetch` from `/api` only. Live provider: Google Gemini via its OpenAI-compatible endpoint (free tier; GitHub Models was retired July 2026). **No vendor AI SDKs** — the provider must stay swappable via `AI_ENDPOINT` / `AI_API_KEY` / `AI_MODEL`.
 - Hosting/deploy: Azure Static Web Apps (Free). Push to `main` deploys via the GitHub Actions workflow Azure generated.
 
 ## Repo layout
@@ -64,7 +64,7 @@ SPEC.md  SETUP.md  CLAUDE.md
 - List endpoints must **never select `ImageData`**.
 - Schema changes = a **new** migration file. Never edit an applied migration. Tell kir to run it in the Query editor, and write the SQL so it is safe to re-run where practical (`IF NOT EXISTS`).
 - Keep the free tier free: no new Azure resources, no paid services, without asking kir first.
-- Keep the AI call small (free tiers limit tokens per request): compact recipe list, `max_tokens` ≈ 1000, daily cap enforced.
+- Keep the AI call small (free tiers limit tokens per request): compact recipe list, `max_tokens` = 4000 (a ceiling: "thinking" models like Gemini 2.5+ count hidden thinking against it), daily cap enforced. GitHub Models was retired in July 2026; the live provider is Gemini (OpenAI-compatible endpoint, free tier).
 - AI is optional: if `AI_ENDPOINT` is unset or the provider errors/rate-limits, the app must keep working with ingredient matching only.
 - Use only standard Chat Completions fields so any OpenAI-compatible provider works; don't rely on provider-specific features.
 - Frontend must work on mobile Safari and Chrome. No dependencies loaded from CDNs for core features.

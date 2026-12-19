@@ -11,7 +11,7 @@ import { query, transaction, sql } from '../lib/db.js';
 import { serverError } from '../lib/respond.js';
 import { parseId } from '../lib/recipe.js';
 import { validateCatalogEdit, linkNames, parseTranslations, planSideFixes } from '../lib/catalog.js';
-import { aiConfig, callChat, AiError } from '../lib/ai.js';
+import { aiConfig, callChat, checkFinished, AiError } from '../lib/ai.js';
 
 const notFound = () => ({ status: 404, jsonBody: { error: 'Ingredient not found' } });
 async function readJson(request) {
@@ -214,7 +214,8 @@ app.http('catalogTranslate', {
         { role: 'user', content: JSON.stringify(rows.map((r) => ({ id: r.IngredientId, fi: r.NameFi, en: r.NameEn }))) }
       ];
       await query('INSERT INTO dbo.AiUsage DEFAULT VALUES;');
-      const { content } = await callChat(messages, config);
+      const { content, finishReason } = await callChat(messages, config);
+      if (!String(content ?? '').includes(']')) checkFinished(finishReason);
       let translated = 0;
       for (const t of parseTranslations(content, rows)) {
         try {

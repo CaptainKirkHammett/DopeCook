@@ -5,7 +5,7 @@ import { app } from '@azure/functions';
 import { requireAuth } from '../lib/auth.js';
 import { query, sql } from '../lib/db.js';
 import { serverError } from '../lib/respond.js';
-import { aiConfig, buildMessages, callChat, parseSuggestions, AiError, DAILY_LIMIT } from '../lib/ai.js';
+import { aiConfig, buildMessages, callChat, parseSuggestions, checkFinished, AiError, DAILY_LIMIT } from '../lib/ai.js';
 
 app.http('aiSuggest', {
   methods: ['POST'],
@@ -44,8 +44,16 @@ app.http('aiSuggest', {
       const messages = buildMessages(have, recipes, { ignoreBasics: body?.ignoreBasics !== false, lang: body?.lang === 'fi' ? 'fi' : 'en' });
       // Count the call before making it, so failures still count against the cap.
       await query('INSERT INTO dbo.AiUsage DEFAULT VALUES;');
-      const { content, usage } = await callChat(messages, config);
-      const result = parseSuggestions(content, recipes.map((r) => r.id));
+      const { content, usage, finishReason } = await callChat(messages, config);
+      let result;
+      try {
+        result = parseSuggestions(content, recipes.map((r) => r.id));
+      } catch (err) {
+        // Short, secret-free hint in the Azure log for troubleshooting.
+        context.warn?.(`AI answer unreadable (finish_reason=${finishReason}): ${String(content ?? '').slice(0, 300)}`);
+        checkFinished(finishReason);
+        throw err;
+      }
       query(
         `UPDATE dbo.AiUsage SET InputTokens = @in, OutputTokens = @out
          WHERE UsageId = (SELECT MAX(UsageId) FROM dbo.AiUsage)`,

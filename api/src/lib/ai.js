@@ -1,9 +1,13 @@
 // Provider-agnostic AI helper: any OpenAI-compatible Chat Completions endpoint
-// (GitHub Models by default; Azure OpenAI, Gemini's OpenAI endpoint, etc. also work).
+// (e.g. Gemini's OpenAI endpoint, Claude, Groq, Azure OpenAI).
 // Plain fetch, standard fields only. Configured by AI_ENDPOINT, AI_API_KEY, AI_MODEL.
 
 export const DAILY_LIMIT = 30;
 export const MAX_RECIPES_IN_PROMPT = 150;
+// Room for the answer. Newer "thinking" models (e.g. Gemini 2.5+) count their hidden thinking
+// against this limit, so 1000 cut their JSON short. It's a ceiling, not a cost: a normal answer
+// is still ~500-800 tokens.
+export const MAX_TOKENS = 4000;
 
 export function aiConfig(env = process.env) {
   const { AI_ENDPOINT: endpoint, AI_API_KEY: key, AI_MODEL: model } = env;
@@ -57,7 +61,8 @@ const text = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 
 /** Pulls the JSON object out of the model's answer and keeps only valid, known parts. */
 export function parseSuggestions(content, validIds) {
-  if (typeof content !== 'string') throw new AiError('The AI gave an empty answer');
+  if (typeof content !== 'string' || !content.trim()) throw new AiError('The AI gave an empty answer. Try again.');
+  content = content.replace(/```(?:json)?/gi, '');
   const start = content.indexOf('{');
   const end = content.lastIndexOf('}');
   if (start < 0 || end <= start) throw new AiError('The AI answer was not in the expected format');
@@ -93,7 +98,7 @@ export async function callChat(messages, config, { fetchImpl = fetch, timeoutMs 
     res = await fetchImpl(config.endpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${config.key}` },
-      body: JSON.stringify({ model: config.model, messages, max_tokens: 1000, temperature: 0.4 }),
+      body: JSON.stringify({ model: config.model, messages, max_tokens: MAX_TOKENS, temperature: 0.4 }),
       signal: controller.signal
     });
   } catch {
@@ -106,5 +111,13 @@ export async function callChat(messages, config, { fetchImpl = fetch, timeoutMs 
   if (!res.ok) throw new AiError(`The AI service had a problem (${res.status})`, 502);
   let body;
   try { body = await res.json(); } catch { throw new AiError('The AI service sent an unreadable answer'); }
-  return { content: body?.choices?.[0]?.message?.content, usage: body?.usage || {} };
+  const choice = body?.choices?.[0];
+  return { content: choice?.message?.content, usage: body?.usage || {}, finishReason: choice?.finish_reason };
+}
+
+/** Explains a cut-off answer (finish_reason "length") instead of a vague format error. */
+export function checkFinished(finishReason) {
+  if (finishReason === 'length') {
+    throw new AiError('The AI answer was cut short. Try again; if it keeps happening, pick a smaller/faster model in AI_MODEL.');
+  }
 }
