@@ -151,7 +151,6 @@ function aiSection(getHave, getIgnoreBasics, recipes) {
   });
 
   return el('section', { class: 'ai-section' },
-    el('p', { class: 'muted small' }, t('cook.aiIntro')),
     button,
     box
   );
