@@ -129,12 +129,14 @@ function aiSection(getHave, getIgnoreBasics, recipes) {
           idea.description && el('p', { class: 'idea-description' }, idea.description),
           idea.ingredients.length > 0 && el('p', { class: 'idea-ingredients' },
             el('span', { class: 'muted' }, t('cook.uses')), idea.ingredients.join(', ')),
-          el('a', {
-            class: 'idea-search', href: recipeSearchUrl(idea.nativeName || idea.title), target: '_blank', rel: 'noopener noreferrer',
-            'aria-label': t('cook.findRecipes', { name: idea.nativeName || idea.title }), title: t('cook.findRecipes', { name: idea.nativeName || idea.title })
-          }, searchIcon()),
-          canEdit() && el('button', { type: 'button', class: 'btn btn-quiet btn-compact', onclick: () => saveIdeaAsDraft(idea) },
-            t('cook.saveIdea'))
+          // One row: save on the left (editors), search icon on the right.
+          el('div', { class: 'idea-actions' },
+            canEdit() && el('button', { type: 'button', class: 'btn btn-quiet btn-compact', onclick: () => saveIdeaAsDraft(idea) },
+            t('cook.saveIdea')),
+            el('a', {
+              class: 'idea-search', href: recipeSearchUrl(idea.nativeName || idea.title), target: '_blank', rel: 'noopener noreferrer',
+              'aria-label': t('cook.findRecipes', { name: idea.nativeName || idea.title }), title: t('cook.findRecipes', { name: idea.nativeName || idea.title })
+            }, searchIcon()))
         )),
         !family.length && !res.newIdeas.length && el('p', { class: 'muted' }, t('cook.noIdeas')),
         typeof res.remainingToday === 'number' && el('p', { class: 'muted small' }, t('cook.remaining', { n: res.remainingToday }))
