@@ -728,3 +728,5 @@ input[type="search"]::-webkit-search-cancel-button { filter: invert(1); }
 .merge-box { display: flex; gap: 0.5rem; }
 .merge-box[hidden] { display: none; }
 .merge-box input { flex: 1; min-width: 0; }
+
+.idea-cuisine { margin: -0.2rem 0 0.4rem; font-family: 'Space Mono', monospace; font-size: 0.75rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--neon-blue); }

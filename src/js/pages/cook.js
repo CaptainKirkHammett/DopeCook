@@ -105,6 +105,7 @@ function aiSection(getHave, getIgnoreBasics, recipes) {
         res.newIdeas.length > 0 && el('h3', {}, t('cook.newIdeas')),
         ...res.newIdeas.map((idea) => el('article', { class: 'idea' },
           el('h4', {}, idea.title),
+          idea.cuisine && el('p', { class: 'idea-cuisine' }, idea.cuisine),
           el('p', { class: 'small' }, el('span', { class: 'muted' }, t('cook.uses')), idea.ingredients.join(', ')),
           idea.method && el('p', { class: 'small' }, idea.method),
           el('p', { class: 'small' }, el('a', { href: recipeSearchUrl(idea.title), target: '_blank', rel: 'noopener noreferrer' },

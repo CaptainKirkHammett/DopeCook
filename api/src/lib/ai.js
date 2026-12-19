@@ -41,9 +41,9 @@ export function buildMessages(have, recipes, { ignoreBasics = true, lang = 'en' 
   });
   const system = [
     'You help a family decide what to cook. Answer with JSON only, no other text, in exactly this shape:',
-    '{"familyMatches":[{"recipeId":123,"reason":"short reason"}],"newIdeas":[{"title":"...","ingredients":["..."],"method":"1-2 short sentences"}]}',
+    '{"familyMatches":[{"recipeId":123,"reason":"short reason"}],"newIdeas":[{"title":"...","cuisine":"e.g. Indian","ingredients":["..."],"method":"1-2 short sentences"}]}',
     'familyMatches: up to 5 recipes from the family list that fit best what they have (use the numeric id from the list). Empty if none fit.',
-    `newIdeas: exactly ${IDEA_COUNT} different simple dishes that mainly use what they have (vary the style: soups, pasta, salads, oven dishes, snacks…). Prefer well-known, popular dishes that home cooks consistently rate highly over unusual combinations, and use the dish's usual name so it is easy to look up; assume salt, pepper, oil and water are available. Keep each method to 1-2 sentences and list at most 8 ingredients.`,
+    `newIdeas: exactly ${IDEA_COUNT} different simple dishes that mainly use what they have from many different cuisines: spread them across Scandinavian/Finnish, other European (Italian, French, Spanish, Greek…), Indian, Chinese, Japanese or Korean, Thai or Vietnamese, Middle Eastern/Arabic, Mexican or Latin American and African cooking, with at most 2 from the same cuisine; name the cuisine in "cuisine". Prefer well-known, popular dishes that home cooks consistently rate highly over unusual combinations, and use the dish's usual name so it is easy to look up; assume salt, pepper, oil and water are available. Keep each method to 1-2 sentences and list at most 8 ingredients.`,
     'Keep it short and practical.',
     lang === 'fi'
       ? 'Write reasons, titles, ingredients and methods in Finnish (suomeksi).'
@@ -82,6 +82,7 @@ export function parseSuggestions(content, validIds) {
   const newIdeas = (Array.isArray(data.newIdeas) ? data.newIdeas : [])
     .map((i) => ({
       title: text(i?.title, 120),
+      cuisine: text(i?.cuisine, 40),
       ingredients: (Array.isArray(i?.ingredients) ? i.ingredients : []).map((x) => text(x, 100)).filter(Boolean).slice(0, 20),
       method: text(i?.method, 600)
     }))

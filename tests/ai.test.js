@@ -32,7 +32,7 @@ test('parseSuggestions keeps only valid parts, even inside code fences', () => {
   }) + '\n```';
   const out = parseSuggestions(answer, [7, 8]);
   assert.deepEqual(out.familyMatches, [{ recipeId: 7, reason: 'You have salmon' }]);
-  assert.deepEqual(out.newIdeas, [{ title: 'Salmon pasta', ingredients: ['salmon', 'pasta'], method: 'Cook.' }]);
+  assert.deepEqual(out.newIdeas, [{ title: 'Salmon pasta', cuisine: '', ingredients: ['salmon', 'pasta'], method: 'Cook.' }]);
 });
 
 test('parseSuggestions rejects non-JSON answers', () => {
@@ -88,4 +88,12 @@ test('asks for 10 new ideas and keeps up to 10', async () => {
 test('prompt prefers popular, highly rated dishes', async () => {
   const { buildMessages } = await import('../api/src/lib/ai.js');
   assert.match(buildMessages(['egg'], [])[0].content, /rate highly/);
+});
+
+test('ideas are spread across cuisines and keep the cuisine name', async () => {
+  const { buildMessages, parseSuggestions } = await import('../api/src/lib/ai.js');
+  const prompt = buildMessages(['egg'], [])[0].content;
+  for (const w of ['Scandinavian', 'Indian', 'Chinese', 'Middle Eastern', 'at most 2 from the same cuisine']) assert.ok(prompt.includes(w), w);
+  const out = parseSuggestions('{"familyMatches":[],"newIdeas":[{"title":"Dal","cuisine":"Intialainen","ingredients":["linssi"],"method":"Keitä."}]}', []);
+  assert.equal(out.newIdeas[0].cuisine, 'Intialainen');
 });
