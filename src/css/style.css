@@ -744,3 +744,6 @@ input[type="search"]::-webkit-search-cancel-button { filter: invert(1); }
 .idea-photo { display: block; width: 100%; height: auto; aspect-ratio: 4 / 3; object-fit: cover; border: 2px solid #000; border-radius: 10px; background: rgba(0, 0, 0, 0.3); }
 .idea-figure figcaption { margin-top: 0.2rem; text-align: right; font-size: 0.65rem; opacity: 0.75; }
 .idea-figure figcaption a { color: inherit; }
+.own-head { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; flex-wrap: wrap; }
+.own-head h3 { margin: 0; }
+.own-toggle[hidden], #own-recipes[hidden] { display: none; }

@@ -348,6 +348,16 @@ test('frontend pages render and talk to the API correctly', async (t) => {
     await tick(30);
     const sent = calls.filter((c) => c.url === '/api/suggest').pop();
     assert.deepEqual(sent.body.have, ['Eggs', 'butter']);
+    assert.equal($('#own-recipes').hidden, true, 'saved recipes fold away when AI is asked');
+    const toggle = $('.own-toggle');
+    assert.equal(toggle.hidden, false);
+    assert.equal(toggle.textContent, 'Show saved recipes');
+    assert.equal(toggle.getAttribute('aria-expanded'), 'false');
+    toggle.click();
+    assert.equal($('#own-recipes').hidden, false);
+    assert.equal(toggle.textContent, 'Hide saved recipes');
+    toggle.click();
+    assert.equal($('#own-recipes').hidden, true);
     assert.ok(Array.isArray(sent.body.recipes) && sent.body.recipes.every((r) => r.id && r.title && Array.isArray(r.ingredients)),
       'the phone sends its recipe list so a sleeping database does not block Ask AI');
     assert.match($('.ai-results').textContent, /Quick with eggs/);

@@ -112,7 +112,7 @@ function saveIdeaAsDraft(idea) {
   location.hash = '#/recipes/new';
 }
 
-function aiSection(getHave, getIgnoreBasics, recipes) {
+function aiSection(getHave, getIgnoreBasics, recipes, onAsk = () => {}) {
   const box = el('div', { class: 'ai-results', 'aria-live': 'polite' });
   const button = el('button', { type: 'button', class: 'btn btn-primary' }, t('cook.askAi'));
   const titleOf = (id) => recipes().find((r) => r.RecipeId === id)?.Title;
@@ -124,6 +124,7 @@ function aiSection(getHave, getIgnoreBasics, recipes) {
       return;
     }
     button.disabled = true;
+    onAsk(); // folds the saved-recipe matches away so the AI answer is easy to find
     render(box, el('p', { class: 'muted' }, t('cook.thinking')));
     try {
       // Send the phone's recipe list too, so Ask AI works even while the database is still waking up.
@@ -282,6 +283,20 @@ export async function cookPage({ container, isActive }) {
   });
   basicsBox.addEventListener('change', () => { ignoreBasics = basicsBox.checked; setPref('ignoreBasics', ignoreBasics); draw(); });
 
+  // Saved-recipe matches can fold away behind a Show/Hide button. They fold when Ask AI is used;
+  // the button appears from then on.
+  const ownBox = el('div', { id: 'own-recipes' }, results, copyBar);
+  const ownToggle = el('button', {
+    type: 'button', class: 'btn btn-quiet btn-compact own-toggle', hidden: true, 'aria-controls': 'own-recipes'
+  });
+  function setOwnOpen(open) {
+    ownBox.hidden = !open;
+    ownToggle.hidden = false;
+    ownToggle.setAttribute('aria-expanded', String(open));
+    ownToggle.textContent = open ? t('cook.hideOwn') : t('cook.showOwn');
+  }
+  ownToggle.addEventListener('click', () => setOwnOpen(ownBox.hidden));
+
   render(container, el('section', { class: 'card cook' },
     el('p', { class: 'back' }, el('a', { href: '#/' }, t('nav.allRecipes'))),
     el('h2', {}, t('cook.title')),
@@ -296,10 +311,9 @@ export async function cookPage({ container, isActive }) {
       el('label', { class: 'check' }, basicsBox, t('cook.basics')),
       el('button', { type: 'button', class: 'link-button small', onclick: () => { have = []; save(); draw(); } }, t('cook.clearAll'))
     ),
-    el('h3', {}, t('cook.canMake')),
-    results,
-    copyBar,
-    isAiEnabled() && aiSection(() => have, () => ignoreBasics, () => recipes)
+    el('div', { class: 'own-head' }, el('h3', {}, t('cook.canMake')), ownToggle),
+    ownBox,
+    isAiEnabled() && aiSection(() => have, () => ignoreBasics, () => recipes, () => setOwnOpen(false))
   ));
   draw();
 
