@@ -29,27 +29,39 @@ export function nameVariants(idea, limit = VARIANTS_PER_IDEA) {
   return out.slice(0, limit);
 }
 
+const FOOD_INFOBOX = 'Template:Infobox food';
+// Words in a Wikipedia short description ("Chinese dish", "Indian flatbread") that mean "food".
+const FOOD_WORDS = /\b(dish|dishes|food|cuisine|soup|stew|curry|bread|flatbread|pastry|pastries|dessert|cake|cookie|biscuit|pie|tart|salad|sauce|condiment|dip|spread|noodles?|pasta|dumplings?|pancakes?|porridge|casserole|snack|appetizer|appetiser|confection|sweet|pudding|rice|meatballs?|sausage|sandwich|kebab|stir[- ]fry|omelet+e?|fritters?|drink|beverage|cuisine)\b/i;
+
 const baseParams = () => ({
   action: 'query', format: 'json', formatversion: '2', redirects: '1',
-  prop: 'pageimages|pageprops|info', piprop: 'thumbnail|name', pithumbsize: '640', pilimit: '50',
-  ppprop: 'disambiguation', inprop: 'url', origin: '*'
+  prop: 'pageimages|pageprops|info|description|templates', piprop: 'thumbnail|name', pithumbsize: '640', pilimit: '50',
+  ppprop: 'disambiguation', inprop: 'url', tltemplates: FOOD_INFOBOX, tllimit: 'max', origin: '*'
 });
+
+/** True if Wikipedia marks the article as food: it has the food infobox, or its short description says so. */
+export function isFoodPage(page) {
+  const hasInfobox = Array.isArray(page?.templates) && page.templates.some((tpl) => tpl?.title === FOOD_INFOBOX);
+  return hasInfobox || FOOD_WORDS.test(String(page?.description || ''));
+}
 
 /** Exact-title lookup for many titles at once (follows redirects). */
 export function titlesUrl(titles) {
   return `${API}?${new URLSearchParams({ ...baseParams(), titles: titles.join('|') })}`;
 }
 
-/** Full-text search, best hits first. */
+/** Full-text search among articles with the food infobox, best hits first. */
 export function searchUrl(text) {
+  const q = `${String(text).replace(/"/g, '')} hastemplate:"Infobox food"`;
   return `${API}?${new URLSearchParams({
-    ...baseParams(), generator: 'search', gsrsearch: text, gsrlimit: '5', gsrnamespace: '0'
+    ...baseParams(), generator: 'search', gsrsearch: q, gsrlimit: '5', gsrnamespace: '0'
   })}`;
 }
 
-/** The photo of one page, or null (missing page, disambiguation page, no free image). */
+/** The photo of one page, or null (missing, disambiguation, not about food, no free image). */
 export function pageImage(page) {
   if (!page || page.missing || page.invalid || page.pageprops?.disambiguation !== undefined) return null;
+  if (!isFoodPage(page)) return null; // e.g. a town, person or film with the same name
   const src = page.thumbnail?.source;
   if (typeof src !== 'string' || !src.startsWith('https://upload.wikimedia.org/')) return null;
   const file = String(page.pageimage || '');

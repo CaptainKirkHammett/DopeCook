@@ -1,10 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { nameVariants, titlesUrl, searchUrl, imagesByTitle, pickSearchImage, pageImage, addDishImages } from '../api/src/lib/wiki.js';
+import { nameVariants, titlesUrl, searchUrl, imagesByTitle, pickSearchImage, pageImage, addDishImages, isFoodPage } from '../api/src/lib/wiki.js';
 
 const page = (title, over = {}) => ({
   index: 1, title, fullurl: `https://en.wikipedia.org/wiki/${title}`, pageimage: `${title}.jpg`,
   thumbnail: { source: `https://upload.wikimedia.org/thumb/${encodeURIComponent(title)}.jpg`, width: 640, height: 480 },
+  templates: [{ ns: 10, title: 'Template:Infobox food' }],
   ...over
 });
 
@@ -17,12 +18,14 @@ test('nameVariants: English name, authentic name, Wikipedia-style case, alt spel
   assert.ok(nameVariants({ nativeName: 'A', englishName: 'B', altNames: ['C', 'D', 'E'] }).length <= 5);
 });
 
-test('URLs: many exact titles in one request; search without extra words; free images only', () => {
+test('URLs: many exact titles in one request; search only among food articles; free images only', () => {
   const u = new URL(titlesUrl(['Mapo tofu', 'Mapo Doufu']));
   assert.equal(u.searchParams.get('titles'), 'Mapo tofu|Mapo Doufu');
   assert.equal(u.searchParams.get('redirects'), '1');
   assert.equal(u.searchParams.get('pilicense'), null, 'PageImages default = free licences');
-  assert.equal(new URL(searchUrl('Mapo tofu')).searchParams.get('gsrsearch'), 'Mapo tofu');
+  assert.equal(new URL(searchUrl('Mapo "tofu"')).searchParams.get('gsrsearch'), 'Mapo tofu hastemplate:"Infobox food"');
+  assert.equal(u.searchParams.get('tltemplates'), 'Template:Infobox food');
+  assert.match(u.searchParams.get('prop'), /description/);
 });
 
 test('imagesByTitle follows normalisation and redirects; skips disambiguation and missing pages', () => {
@@ -56,7 +59,7 @@ test('addDishImages: one batch for exact names, searches only for the misses, ne
         pages: [page('Mapo tofu'), { title: 'Kaalikääryleet', missing: true }, { title: 'Cabbage rolls', missing: true }]
       } }) };
     }
-    return { ok: true, json: async () => ({ query: { pages: p.get('gsrsearch') === 'Cabbage rolls' ? [page('Cabbage roll')] : [] } }) };
+    return { ok: true, json: async () => ({ query: { pages: String(p.get('gsrsearch')).startsWith('Cabbage rolls ') ? [page('Cabbage roll')] : [] } }) };
   };
   const out = await addDishImages([
     { title: 'Mapo-tofu', nativeName: 'Mapo Doufu' },
@@ -68,8 +71,19 @@ test('addDishImages: one batch for exact names, searches only for the misses, ne
   assert.equal('image' in out[2], false);
   assert.equal(calls.filter((c) => c.titles).length, 1, 'one batch for all exact titles');
   assert.ok(calls.every((c) => /DopeCook/.test(c.ua)));
-  assert.equal(calls.some((c) => c.search === 'Mapo Doufu'), false, 'no search once a photo is found');
+  assert.equal(calls.some((c) => String(c.search).startsWith('Mapo Doufu')), false, 'no search once a photo is found');
 
   const failing = await addDishImages([{ nativeName: 'X' }], { fetchImpl: async () => { throw new Error('offline'); } });
   assert.deepEqual(failing, [{ nativeName: 'X' }]);
+});
+
+test('only food articles count: infobox or a food short description; towns and people are skipped', () => {
+  assert.equal(isFoodPage(page('Mapo tofu')), true, 'food infobox');
+  assert.equal(isFoodPage(page('Laksa', { templates: undefined, description: 'Spicy noodle soup from Southeast Asia' })), true);
+  assert.equal(isFoodPage(page('Naan', { templates: undefined, description: 'Leavened oven-baked flatbread' })), true);
+  const town = page('Kebab', { templates: undefined, description: 'Village in Romania' });
+  assert.equal(isFoodPage(town), false);
+  assert.equal(pageImage(town), null, 'a same-named village gives no photo');
+  assert.equal(pageImage(page('Someone', { templates: [], description: 'American actor' })), null);
+  assert.equal(pickSearchImage({ query: { pages: [page('Film', { index: 1, templates: [], description: '2004 film' }), page('Shakshuka', { index: 2 })] } }).article, 'Shakshuka');
 });
