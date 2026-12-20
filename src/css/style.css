@@ -657,7 +657,7 @@ input[type="search"]::-webkit-search-cancel-button { filter: invert(1); }
 .match-open:hover, .match-open:focus-visible { text-decoration: underline; }
 .match-head h3 { margin: 0; font-family: 'Barrio', cursive; font-weight: 400; font-size: 1.25rem; letter-spacing: 0.03em; text-transform: none; color: var(--neon-blue); }
 .match-count { font-weight: 700; color: var(--neon-green); white-space: nowrap; }
-.match-bar { height: 8px; margin: 0.45rem 0 0.4rem; border-radius: 99px; background: rgba(255, 255, 255, 0.1); overflow: hidden; }
+.match-bar { display: block; height: 8px; margin: 0.45rem 0 0.1rem; border-radius: 99px; background: rgba(255, 255, 255, 0.1); overflow: hidden; }
 .match-fill { display: block; height: 100%; width: 0; border-radius: 99px; background: linear-gradient(90deg, var(--neon-pink), var(--neon-blue)); }
 .match-fill.full { background: var(--neon-green); box-shadow: 0 0 10px rgba(57, 255, 20, 0.6); }
 .match-card p { margin: 0; }

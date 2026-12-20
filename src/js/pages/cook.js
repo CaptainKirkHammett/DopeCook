@@ -84,7 +84,8 @@ export function suggestionNames(known, recipes) {
 
 function progress(have, total) {
   const pct = Math.round((have / total) * 100);
-  return el('div', { class: 'match-bar', role: 'img', 'aria-label': t('cook.matchLabel', { have, total }) },
+  // A <span> (display: block in CSS) so it can sit inside the card's button.
+  return el('span', { class: 'match-bar', role: 'img', 'aria-label': t('cook.matchLabel', { have, total }) },
     el('span', { class: `match-fill${have === total ? ' full' : ''}`, 'data-pct': String(pct) }));
 }
 
@@ -109,7 +110,6 @@ function matchCard(m, selected, onToggle, opened) {
     el('span', { class: 'small' }, t('cook.shoppingList')));
   const isOpen = opened.has(id);
   const details = el('div', { class: 'match-details', id: detailsId, hidden: !isOpen },
-    bar,
     el('p', { class: 'small' }, missing.length
       ? el('span', {}, el('span', { class: 'muted' }, t('cook.missing')), missing.join(', '))
       : el('span', { class: 'ok-text' }, t('cook.everything'))),
@@ -128,7 +128,8 @@ function matchCard(m, selected, onToggle, opened) {
   el('span', { class: 'match-head' },
     el('h3', {}, recipe.Title, isToTry(recipe) && el('span', { class: 'to-try-badge' }, t('badge.toTry'))),
     el('span', { class: 'match-count', 'aria-label': t('cook.haveCount', { have, total }) }, `${have}/${total}`),
-    el('span', { class: 'match-chevron', 'aria-hidden': 'true' }, '▸')));
+    el('span', { class: 'match-chevron', 'aria-hidden': 'true' }, '▸')),
+  bar); // the bar shows on folded cards too
   return el('li', { class: `match-card${selected.has(id) ? ' picked' : ''}` },
     el('div', { class: 'match-box' }, toggle, details));
 }

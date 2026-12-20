@@ -296,6 +296,8 @@ test('frontend pages render and talk to the API correctly', async (t) => {
     const details = cards[1].querySelector('.match-details');
     const toggleBtn = cards[1].querySelector('.match-toggle');
     assert.equal(details.hidden, true, 'details folded by default');
+    assert.ok(toggleBtn.querySelector('.match-bar'), 'the bar shows on folded cards');
+    assert.equal(details.querySelector('.match-bar'), null);
     assert.equal(toggleBtn.getAttribute('aria-expanded'), 'false');
     assert.match(toggleBtn.textContent, /Pancakes/);
     toggleBtn.click();
