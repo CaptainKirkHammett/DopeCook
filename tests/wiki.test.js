@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { nameVariants, titlesUrl, searchUrl, imagesByTitle, pickSearchImage, pageImage, addDishImages, isFoodPage } from '../api/src/lib/wiki.js';
+import { nameVariants, titlesUrl, searchUrl, imagesByTitle, pickSearchImage, pageImage, addDishImages, isFoodPage, similarity } from '../api/src/lib/wiki.js';
 
 const page = (title, over = {}) => ({
   index: 1, title, fullurl: `https://en.wikipedia.org/wiki/${title}`, pageimage: `${title}.jpg`,
@@ -9,9 +9,9 @@ const page = (title, over = {}) => ({
   ...over
 });
 
-test('nameVariants: English name, authentic name, Wikipedia-style case, alt spellings, plain forms', () => {
+test('nameVariants: authentic name, English name, Wikipedia-style case, alt spellings, plain forms', () => {
   const v = nameVariants({ title: 'Mapo-tofu', nativeName: 'Mapo Doufu', englishName: 'Mapo tofu', altNames: ['Ma po tofu'] }, 10);
-  assert.deepEqual(v.slice(0, 4), ['Mapo tofu', 'Mapo Doufu', 'Mapo doufu', 'Ma po tofu']);
+  assert.deepEqual(v.slice(0, 4), ['Mapo Doufu', 'Mapo doufu', 'Mapo tofu', 'Ma po tofu'], 'authentic name first');
   assert.ok(nameVariants({ nativeName: 'Crème brûlée' }, 10).includes('Creme brulee'), 'accents removed');
   assert.ok(nameVariants({ nativeName: 'Pad Kra-Pao' }, 10).includes('Pad Kra Pao'), 'hyphens to spaces');
   assert.deepEqual(nameVariants({ title: 'Munakas' }), ['Munakas'], 'falls back to the title');
@@ -86,4 +86,36 @@ test('only food articles count: infobox or a food short description; towns and p
   assert.equal(pageImage(town), null, 'a same-named village gives no photo');
   assert.equal(pageImage(page('Someone', { templates: [], description: 'American actor' })), null);
   assert.equal(pickSearchImage({ query: { pages: [page('Film', { index: 1, templates: [], description: '2004 film' }), page('Shakshuka', { index: 2 })] } }).article, 'Shakshuka');
+});
+
+test('similarity: close spellings score high, different dishes low', () => {
+  assert.ok(similarity('Mapo tofu', 'Ma po tofu') > 0.8);
+  assert.ok(similarity('Phở', 'Pho') === 1);
+  assert.ok(similarity('Pad thai', 'Phat Thai') >= 0.45);
+  assert.ok(similarity('Fried rice', 'Egg fried rice') > 0.7);
+  assert.ok(similarity('Zhajiangmian', 'Dan dan noodles') < 0.3);
+  assert.ok(similarity('Biryani (food)', 'Biryani') === 1, 'disambiguation brackets ignored');
+  assert.equal(similarity('', 'x'), 0);
+});
+
+test('search hits must resemble the dish name; the closest one wins', () => {
+  const json = { query: { pages: [
+    page('Zhajiangmian', { index: 1 }), page('Dan dan noodles', { index: 2 }), page('Noodle', { index: 3 })
+  ] } };
+  assert.equal(pickSearchImage(json, ['Dan Dan Mian', 'Dan dan noodles']).article, 'Dan dan noodles');
+  assert.equal(pickSearchImage({ query: { pages: [page('Zhajiangmian')] } }, ['Dan dan noodles']), null, 'a different dish is skipped');
+  assert.equal(new URL(searchUrl('Laksa', { foodOnly: false })).searchParams.get('gsrsearch'), 'Laksa', 'wide search');
+});
+
+test('wide search is tried when the food-only search finds nothing close', async () => {
+  const fetchImpl = async (url) => {
+    const p = new URL(url).searchParams;
+    if (p.get('titles')) return { ok: true, json: async () => ({ query: { pages: [] } }) };
+    const wide = !String(p.get('gsrsearch')).includes('hastemplate');
+    return { ok: true, json: async () => ({ query: { pages: wide
+      ? [page('Karjalanpiirakka', { templates: undefined, description: 'Traditional Finnish pastry' })]
+      : [page('Pirog')] } }) };
+  };
+  const [out] = await addDishImages([{ title: 'Karjalanpiirakat', nativeName: 'Karjalanpiirakka', englishName: 'Karelian pasty' }], { fetchImpl });
+  assert.equal(out.image.article, 'Karjalanpiirakka');
 });

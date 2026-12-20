@@ -14,12 +14,13 @@ const stripAccents = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 const sentenceCase = (s) => (s ? s[0].toUpperCase() + s.slice(1).toLowerCase() : s);
 
 /**
- * Spellings to try for one idea, most likely first: the AI's English name and authentic name
+ * Spellings to try for one idea, most specific first: the authentic name and the AI's English name
  * (as given and in Wikipedia's sentence case), its alternative spellings, then plain variants
  * without hyphens or accents. Case-sensitive duplicates removed; capped at VARIANTS_PER_IDEA.
  */
 export function nameVariants(idea, limit = VARIANTS_PER_IDEA) {
-  const given = [idea?.englishName, idea?.nativeName, ...(Array.isArray(idea?.altNames) ? idea.altNames : [])]
+  // Authentic name first: it is the most specific ("Congee" rather than "Rice porridge").
+  const given = [idea?.nativeName, idea?.englishName, ...(Array.isArray(idea?.altNames) ? idea.altNames : [])]
     .map(clean).filter(Boolean);
   if (!given.length && clean(idea?.title)) given.push(clean(idea.title));
   const out = [];
@@ -50,9 +51,10 @@ export function titlesUrl(titles) {
   return `${API}?${new URLSearchParams({ ...baseParams(), titles: titles.join('|') })}`;
 }
 
-/** Full-text search among articles with the food infobox, best hits first. */
-export function searchUrl(text) {
-  const q = `${String(text).replace(/"/g, '')} hastemplate:"Infobox food"`;
+/** Full-text search, best hits first: among articles with the food infobox, or (wide) all articles. */
+export function searchUrl(text, { foodOnly = true } = {}) {
+  const plain = String(text).replace(/"/g, '');
+  const q = foodOnly ? `${plain} hastemplate:"Infobox food"` : plain;
   return `${API}?${new URLSearchParams({
     ...baseParams(), generator: 'search', gsrsearch: q, gsrlimit: '5', gsrnamespace: '0'
   })}`;
@@ -92,15 +94,46 @@ export function imagesByTitle(json) {
   };
 }
 
-/** Best photo among search hits (in rank order), or null. */
-export function pickSearchImage(json) {
+const simplify = (s) => stripAccents(String(s ?? '')).toLowerCase().replace(/\(.*?\)/g, ' ')
+  .replace(/[^a-z0-9]+/g, ' ').trim();
+const bigrams = (s) => {
+  const t = simplify(s).replace(/ /g, '');
+  const out = [];
+  for (let i = 0; i < t.length - 1; i++) out.push(t.slice(i, i + 2));
+  return out;
+};
+
+/** How alike two names are, 0..1 (letter pairs in common; spaces, case, accents and "(food)" ignored). */
+export function similarity(a, b) {
+  const x = bigrams(a);
+  const y = bigrams(b);
+  if (!x.length || !y.length) return simplify(a) === simplify(b) && simplify(a) !== '' ? 1 : 0;
+  const pool = [...y];
+  let common = 0;
+  for (const g of x) {
+    const i = pool.indexOf(g);
+    if (i >= 0) { common += 1; pool.splice(i, 1); }
+  }
+  return (2 * common) / (x.length + y.length);
+}
+
+export const MIN_SIMILARITY = 0.45;
+
+/**
+ * Best photo among search hits whose article title resembles one of the dish's names
+ * (so a different dish that happens to rank first is skipped). Ties go to the better-ranked hit.
+ */
+export function pickSearchImage(json, names = [], min = MIN_SIMILARITY) {
   const pages = Array.isArray(json?.query?.pages) ? [...json.query.pages] : [];
   pages.sort((a, b) => (a.index ?? 0) - (b.index ?? 0));
+  let best = null;
   for (const page of pages) {
     const img = pageImage(page);
-    if (img) return img;
+    if (!img) continue;
+    const score = names.length ? Math.max(...names.map((n) => similarity(page.title, n))) : 1;
+    if (score >= min && (!best || score > best.score)) best = { img, score };
   }
-  return null;
+  return best?.img ?? null;
 }
 
 async function getJson(url, fetchImpl, timeoutMs) {
@@ -136,11 +169,17 @@ export async function addDishImages(ideas, { fetchImpl = fetch, timeoutMs = 4000
     });
   }
 
+  // Searches only for ideas still without a photo: first among food articles, then wider.
+  // Both names are searched at once; a hit must resemble one of the dish's names.
   await Promise.all(ideas.map(async (idea, k) => {
     if (found[k]) return;
-    const queries = [...new Set([clean(idea.englishName), clean(idea.nativeName), clean(idea.title)].filter(Boolean))].slice(0, 2);
-    for (const q of queries) {
-      const img = pickSearchImage(await getJson(searchUrl(q), fetchImpl, timeoutMs));
+    const names = variants[k].length ? variants[k] : [clean(idea.title)];
+    const queries = [...new Set([clean(idea.nativeName), clean(idea.englishName)].filter(Boolean))];
+    if (!queries.length && clean(idea.title)) queries.push(clean(idea.title));
+    for (const foodOnly of [true, false]) {
+      const results = await Promise.all(queries.map((q) => getJson(searchUrl(q, { foodOnly }), fetchImpl, timeoutMs)));
+      const merged = { query: { pages: results.flatMap((r, qi) => (r?.query?.pages || []).map((p) => ({ ...p, index: (p.index ?? 0) + qi * 0.1 }))) } };
+      const img = pickSearchImage(merged, names);
       if (img) { found[k] = img; return; }
     }
   }));

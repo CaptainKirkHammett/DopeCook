@@ -116,3 +116,10 @@ test('AI idea search link is always an English search by the authentic name', as
   assert.equal(recipeSearchUrl('Shakshuka'), 'https://www.google.com/search?hl=en&q=authentic%20Shakshuka%20recipe');
   assert.equal(recipeSearchUrl('Pad Kra Pao & rice'), 'https://www.google.com/search?hl=en&q=authentic%20Pad%20Kra%20Pao%20%26%20rice%20recipe');
 });
+
+test('photo credit names the Wikipedia article', async () => {
+  const { t, setLang } = await import('../src/js/i18n.js');
+  setLang('fi');
+  assert.equal(t('cook.photoCredit', { article: 'Mapo tofu' }), 'Kuva: Wikipedia · Mapo tofu');
+  assert.equal(t('cook.photoCredit', { article: '' }), 'Kuva: Wikimedia Commons');
+});

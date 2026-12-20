@@ -44,7 +44,8 @@ function ideaPhoto(idea) {
   });
   const figure = el('figure', { class: 'idea-figure' }, img,
     idea.image.sourceUrl && el('figcaption', {},
-      el('a', { href: idea.image.sourceUrl, target: '_blank', rel: 'noopener noreferrer' }, t('cook.photoCredit'))));
+      el('a', { href: idea.image.sourceUrl, target: '_blank', rel: 'noopener noreferrer' },
+        t('cook.photoCredit', { article: idea.image.article || '' }))));
   img.addEventListener('error', () => figure.remove());
   return figure;
 }
