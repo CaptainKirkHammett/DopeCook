@@ -8,6 +8,19 @@ const API = 'https://en.wikipedia.org/w/api.php';
 const USER_AGENT = 'DopeCook/1.0 (family recipe app; https://cook.dope.town)';
 export const VARIANTS_PER_IDEA = 5;
 const MAX_TITLES = 50; // Wikipedia's limit per request
+const SEARCH_CONCURRENCY = 6;
+
+/** Runs fn over items with at most `limit` running at once. */
+async function mapLimit(items, limit, fn) {
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const i = next++;
+      await fn(items[i], i);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+}
 
 const clean = (s) => String(s ?? '').trim().replace(/\s+/g, ' ');
 const stripAccents = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
@@ -159,23 +172,26 @@ async function getJson(url, fetchImpl, timeoutMs) {
  */
 export async function addDishImages(ideas, { fetchImpl = fetch, timeoutMs = 4000 } = {}) {
   const variants = ideas.map((idea) => nameVariants(idea));
-  const allTitles = [...new Set(variants.flat())].slice(0, MAX_TITLES);
+  const allTitles = [...new Set(variants.flat())];
   const found = ideas.map(() => null);
 
-  if (allTitles.length) {
-    const lookup = imagesByTitle(await getJson(titlesUrl(allTitles), fetchImpl, timeoutMs));
-    variants.forEach((names, k) => {
-      for (const n of names) {
-        if (!allTitles.includes(n)) continue;
+  // Wikipedia takes up to 50 titles per request: one request per 50, side by side.
+  const chunks = [];
+  for (let i = 0; i < allTitles.length; i += MAX_TITLES) chunks.push(allTitles.slice(i, i + MAX_TITLES));
+  const lookups = await Promise.all(chunks.map(async (titles) => imagesByTitle(await getJson(titlesUrl(titles), fetchImpl, timeoutMs))));
+  variants.forEach((names, k) => {
+    for (const n of names) {
+      for (const lookup of lookups) {
         const img = lookup(n);
-        if (img) { found[k] = img; break; }
+        if (img) { found[k] = img; return; }
       }
-    });
-  }
+    }
+  });
 
   // Searches only for ideas still without a photo: first among food articles, then wider.
   // Both names are searched at once; a hit must resemble one of the dish's names.
-  await Promise.all(ideas.map(async (idea, k) => {
+  // At most SEARCH_CONCURRENCY ideas search at a time, to be gentle with Wikipedia.
+  await mapLimit(ideas, SEARCH_CONCURRENCY, async (idea, k) => {
     if (found[k]) return;
     const names = variants[k].length ? variants[k] : [clean(idea.title)];
     const queries = [...new Set([clean(idea.nativeName), clean(idea.englishName)].filter(Boolean))];
@@ -186,7 +202,7 @@ export async function addDishImages(ideas, { fetchImpl = fetch, timeoutMs = 4000
       const img = pickSearchImage(merged, names);
       if (img) { found[k] = img; return; }
     }
-  }));
+  });
 
   return ideas.map((idea, k) => (found[k] ? { ...idea, image: found[k] } : idea));
 }

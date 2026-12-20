@@ -147,3 +147,26 @@ test('the CSP allows both Wikimedia image hosts', async () => {
   const csp = config.globalHeaders['Content-Security-Policy'];
   for (const host of IMAGE_HOSTS) assert.ok(csp.includes(host.replace(/\/$/, '')), host);
 });
+
+test('20 dishes: title lookups split into requests of at most 50 titles; searches limited to a few at a time', async () => {
+  let titleRequests = 0;
+  let running = 0;
+  let peak = 0;
+  const fetchImpl = async (url) => {
+    const p = new URL(url).searchParams;
+    if (p.get('titles')) {
+      titleRequests += 1;
+      assert.ok(p.get('titles').split('|').length <= 50);
+      return { ok: true, json: async () => ({ query: { pages: [] } }) };
+    }
+    running += 1; peak = Math.max(peak, running);
+    await new Promise((r) => setTimeout(r, 5));
+    running -= 1;
+    return { ok: true, json: async () => ({ query: { pages: [] } }) };
+  };
+  const ideas = Array.from({ length: 20 }, (_, i) => ({ title: `Dish ${i}`, nativeName: `Dish-${i} Native`, englishName: `Dish ${i} English`, altNames: [`Alt ${i}`] }));
+  const out = await addDishImages(ideas, { fetchImpl });
+  assert.equal(out.length, 20);
+  assert.ok(titleRequests >= 2, 'more than 50 titles → several requests');
+  assert.ok(peak <= 12, `searches kept limited (peak ${peak})`);
+});

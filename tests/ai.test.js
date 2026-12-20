@@ -145,3 +145,19 @@ test('within gives up on slow or failing work with a fallback', async () => {
   assert.equal(await within(new Promise((r) => setTimeout(() => r(5), 200)), 20, 'late'), 'late');
   assert.equal(await within(Promise.reject(new Error('db asleep')), 50, null), null);
 });
+
+test('batches: cuisine groups, no repeats of earlier dishes, family matches only on the first question', async () => {
+  const { buildMessages, CUISINE_GROUPS, MAX_IDEAS_TOTAL } = await import('../api/src/lib/ai.js');
+  assert.equal(CUISINE_GROUPS.length, 2, 'two calls side by side = 20 ideas');
+  assert.equal(MAX_IDEAS_TOTAL, 100);
+  const [sys, user] = buildMessages(['egg'], [{ id: 1, title: 'Omelette', ingredients: ['egg'] }],
+    { cuisines: CUISINE_GROUPS[1], exclude: ['Shakshuka', 'Mapo Doufu'], includeFamily: false });
+  assert.match(sys.content, /Chinese, Japanese/);
+  assert.doesNotMatch(sys.content, /Scandinavian/);
+  assert.match(sys.content, /familyMatches: always \[\]/);
+  assert.match(user.content, /do NOT repeat these dishes: Shakshuka; Mapo Doufu/);
+  assert.doesNotMatch(user.content, /Omelette/, 'family recipes not sent for "load more"');
+  const first = buildMessages(['egg'], [{ id: 1, title: 'Omelette', ingredients: ['egg'] }]);
+  assert.match(first[1].content, /Omelette/);
+  assert.doesNotMatch(first[1].content, /do NOT repeat/);
+});

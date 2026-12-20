@@ -379,6 +379,33 @@ test('frontend pages render and talk to the API correctly', async (t) => {
     assert.equal(photo.getAttribute('referrerpolicy'), 'no-referrer');
     assert.match($('.idea-figure figcaption a').textContent, /Wikimedia Commons/);
 
+    // "Load 20 more": appends new cards, tells the server what was already shown
+    const more = [...$$('.ai-more button')].find((b) => /Load 20 more/.test(b.textContent));
+    assert.ok(more, 'load-more button at the end');
+    const firstCard = $('.idea');
+    const batch = Array.from({ length: 20 }, (_, i) => ({ title: `Dish ${i}`, nativeName: `Dish ${i}`, ingredients: ['x'], description: 'd' }));
+    responses['POST /api/suggest'] = [200, { familyMatches: [], newIdeas: batch, remainingToday: 27 }];
+    more.click();
+    await tick(30);
+    const moreSent = calls.filter((c) => c.url === '/api/suggest').pop();
+    assert.equal(moreSent.body.more, true);
+    assert.deepEqual(moreSent.body.exclude, ['Dan Chao Fan']);
+    assert.deepEqual(moreSent.body.have, ['Eggs', 'butter'], 'same question as the first time');
+    assert.equal($$('.idea').length, 21);
+    assert.equal($('.idea'), firstCard, 'earlier cards are kept, not redrawn');
+    assert.match($('.ai-results').textContent, /27 AI requests left today/);
+    // keep loading until 100
+    for (let round = 0; round < 5; round++) {
+      const b = $('.ai-more button');
+      if (!b) break;
+      responses['POST /api/suggest'] = [200, { familyMatches: [], newIdeas: batch.map((d, i) => ({ ...d, nativeName: `R${round}-${i}`, title: `R${round}-${i}` })), remainingToday: 20 }];
+      b.click();
+      await tick(30);
+    }
+    assert.equal($$('.idea').length, 100, 'stops at 100');
+    assert.equal($('.ai-more button'), null);
+    assert.match($('.ai-more').textContent, /That's 100 ideas/);
+
     // save an idea as a new recipe draft
     [...$$('.idea button')].find((b) => /Save recipe/.test(b.textContent)).click();
     await tick();

@@ -128,10 +128,82 @@ function saveIdeaAsDraft(idea) {
   location.hash = '#/recipes/new';
 }
 
+const IDEAS_PER_BATCH = 20;
+const MAX_IDEAS = 100;
+
+/** One AI idea card. */
+function ideaCard(idea) {
+  return el('article', { class: 'idea' },
+    // Dish photo from Wikipedia (free licence, credited), if one was found.
+    idea.image && ideaPhoto(idea),
+    // Authentic name in the title font; the translated name below it when they differ.
+    el('h4', { class: 'idea-name' }, idea.nativeName || idea.title),
+    idea.nativeName && normalize(idea.nativeName) !== normalize(idea.title) && el('p', { class: 'idea-title' }, idea.title),
+    idea.cuisine && el('p', { class: 'idea-cuisine' }, idea.cuisine),
+    idea.description && el('p', { class: 'idea-description' }, idea.description),
+    idea.ingredients.length > 0 && el('p', { class: 'idea-ingredients' },
+      el('span', { class: 'muted' }, t('cook.uses')), idea.ingredients.join(', ')),
+    // One row: save on the left (editors), search icon on the right.
+    el('div', { class: 'idea-actions' },
+      canEdit() && el('button', { type: 'button', class: 'btn btn-quiet btn-compact', onclick: () => saveIdeaAsDraft(idea) },
+        t('cook.saveIdea')),
+      el('a', {
+        class: 'idea-search', href: recipeSearchUrl(idea.nativeName || idea.title), target: '_blank', rel: 'noopener noreferrer',
+        'aria-label': t('cook.findRecipes', { name: idea.nativeName || idea.title }), title: t('cook.findRecipes', { name: idea.nativeName || idea.title })
+      }, searchIcon()))
+  );
+}
+
 function aiSection(getHave, getIgnoreBasics, recipes, onAsk = () => {}) {
   const box = el('div', { class: 'ai-results', 'aria-live': 'polite' });
   const button = el('button', { type: 'button', class: 'btn btn-primary' }, t('cook.askAi'));
   const titleOf = (id) => recipes().find((r) => r.RecipeId === id)?.Title;
+
+  // The current answer: new batches are appended to `ideaList`, with "load more" below it.
+  let shown = []; // ideas on screen, in order
+  let request = null; // { have, ignoreBasics } of the first question, reused by "load more"
+  const ideaList = el('div', { class: 'idea-list' });
+  const moreBox = el('div', { class: 'ai-more' });
+  const remainingLine = el('p', { class: 'muted small' });
+
+  const ask = (more) => {
+    // Send the phone's recipe list too, so Ask AI works even while the database is still waking up.
+    const compact = recipes().map((r) => ({ id: r.RecipeId, title: r.Title, ingredients: ingredientList(r) }));
+    return api('suggest', { method: 'POST', body: {
+      ...request, lang: currentLang(), recipes: compact,
+      ...(more ? { more: true, exclude: shown.map((i) => i.nativeName || i.title) } : {})
+    } });
+  };
+
+  function drawRemaining(res) {
+    remainingLine.textContent = typeof res.remainingToday === 'number' ? t('cook.remaining', { n: res.remainingToday }) : '';
+    return res.remainingToday;
+  }
+
+  function drawMore(remaining, error) {
+    const canLoad = shown.length > 0 && shown.length < MAX_IDEAS && remaining !== 0;
+    render(moreBox,
+      error && el('p', { class: 'status error' }, error),
+      canLoad && el('button', { type: 'button', class: 'btn btn-quiet', onclick: loadMore },
+        t('cook.loadMore', { n: Math.min(IDEAS_PER_BATCH, MAX_IDEAS - shown.length) })),
+      shown.length >= MAX_IDEAS && el('p', { class: 'muted small' }, t('cook.maxIdeas', { n: MAX_IDEAS })));
+  }
+
+  async function loadMore(event) {
+    const btn = event.currentTarget;
+    btn.disabled = true;
+    btn.textContent = t('cook.loadingMore');
+    try {
+      const res = await ask(true);
+      const fresh = res.newIdeas.slice(0, MAX_IDEAS - shown.length);
+      shown = shown.concat(fresh);
+      ideaList.append(...fresh.map(ideaCard)); // append only the new cards: nothing else is redrawn
+      drawMore(drawRemaining(res), !fresh.length ? t('cook.noMoreIdeas') : null);
+    } catch (err) {
+      if (err.status === 401) return;
+      drawMore(err.status === 429 ? 0 : undefined, err.message);
+    }
+  }
 
   button.addEventListener('click', async () => {
     const have = getHave();
@@ -142,39 +214,25 @@ function aiSection(getHave, getIgnoreBasics, recipes, onAsk = () => {}) {
     button.disabled = true;
     onAsk(); // folds the saved-recipe matches away so the AI answer is easy to find
     render(box, el('p', { class: 'muted' }, t('cook.thinking')));
+    request = { have, ignoreBasics: getIgnoreBasics() };
+    shown = [];
     try {
-      // Send the phone's recipe list too, so Ask AI works even while the database is still waking up.
-      const compact = recipes().map((r) => ({ id: r.RecipeId, title: r.Title, ingredients: ingredientList(r) }));
-      const res = await api('suggest', { method: 'POST', body: { have, ignoreBasics: getIgnoreBasics(), lang: currentLang(), recipes: compact } });
+      const res = await ask(false);
       const family = res.familyMatches.filter((f) => titleOf(f.recipeId) || f.title);
+      shown = res.newIdeas.slice(0, MAX_IDEAS);
+      render(ideaList, ...shown.map(ideaCard));
       render(box,
         family.length > 0 && el('h3', {}, t('cook.fromBook')),
         family.length > 0 && el('ul', { class: 'ai-list' }, family.map((f) => el('li', {},
           el('a', { href: `#/recipes/${f.recipeId}` }, titleOf(f.recipeId) || f.title),
           f.reason && el('span', { class: 'muted small' }, ` — ${f.reason}`)))),
-        res.newIdeas.length > 0 && el('h3', {}, t('cook.newIdeas')),
-        ...res.newIdeas.map((idea) => el('article', { class: 'idea' },
-          // Dish photo from Wikipedia (free licence, credited), if one was found.
-          idea.image && ideaPhoto(idea),
-          // Authentic name in the title font; the translated name below it when they differ.
-          el('h4', { class: 'idea-name' }, idea.nativeName || idea.title),
-          idea.nativeName && normalize(idea.nativeName) !== normalize(idea.title) && el('p', { class: 'idea-title' }, idea.title),
-          idea.cuisine && el('p', { class: 'idea-cuisine' }, idea.cuisine),
-          idea.description && el('p', { class: 'idea-description' }, idea.description),
-          idea.ingredients.length > 0 && el('p', { class: 'idea-ingredients' },
-            el('span', { class: 'muted' }, t('cook.uses')), idea.ingredients.join(', ')),
-          // One row: save on the left (editors), search icon on the right.
-          el('div', { class: 'idea-actions' },
-            canEdit() && el('button', { type: 'button', class: 'btn btn-quiet btn-compact', onclick: () => saveIdeaAsDraft(idea) },
-            t('cook.saveIdea')),
-            el('a', {
-              class: 'idea-search', href: recipeSearchUrl(idea.nativeName || idea.title), target: '_blank', rel: 'noopener noreferrer',
-              'aria-label': t('cook.findRecipes', { name: idea.nativeName || idea.title }), title: t('cook.findRecipes', { name: idea.nativeName || idea.title })
-            }, searchIcon()))
-        )),
-        !family.length && !res.newIdeas.length && el('p', { class: 'muted' }, t('cook.noIdeas')),
-        typeof res.remainingToday === 'number' && el('p', { class: 'muted small' }, t('cook.remaining', { n: res.remainingToday }))
+        shown.length > 0 && el('h3', {}, t('cook.newIdeas')),
+        ideaList,
+        moreBox,
+        !family.length && !shown.length && el('p', { class: 'muted' }, t('cook.noIdeas')),
+        remainingLine
       );
+      drawMore(drawRemaining(res));
     } catch (err) {
       if (err.status === 401) return;
       render(box, el('p', { class: 'status error' }, err.message),
