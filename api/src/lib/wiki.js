@@ -30,6 +30,10 @@ export function nameVariants(idea, limit = VARIANTS_PER_IDEA) {
   return out.slice(0, limit);
 }
 
+// Wikipedia serves scaled photos from thumb.wikimedia.org (since 2026) and small originals from
+// upload.wikimedia.org. Both must also be allowed in the CSP img-src (src/staticwebapp.config.json).
+export const IMAGE_HOSTS = ['https://thumb.wikimedia.org/', 'https://upload.wikimedia.org/'];
+
 const FOOD_INFOBOX = 'Template:Infobox food';
 // Words in a Wikipedia short description ("Chinese dish", "Indian flatbread") that mean "food".
 const FOOD_WORDS = /\b(dish|dishes|food|cuisine|soup|stew|curry|bread|flatbread|pastry|pastries|dessert|cake|cookie|biscuit|pie|tart|salad|sauce|condiment|dip|spread|noodles?|pasta|dumplings?|pancakes?|porridge|casserole|snack|appetizer|appetiser|confection|sweet|pudding|rice|meatballs?|sausage|sandwich|kebab|stir[- ]fry|omelet+e?|fritters?|drink|beverage|cuisine)\b/i;
@@ -65,7 +69,7 @@ export function pageImage(page) {
   if (!page || page.missing || page.invalid || page.pageprops?.disambiguation !== undefined) return null;
   if (!isFoodPage(page)) return null; // e.g. a town, person or film with the same name
   const src = page.thumbnail?.source;
-  if (typeof src !== 'string' || !src.startsWith('https://upload.wikimedia.org/')) return null;
+  if (typeof src !== 'string' || !IMAGE_HOSTS.some((h) => src.startsWith(h))) return null;
   const file = String(page.pageimage || '');
   return {
     url: src,

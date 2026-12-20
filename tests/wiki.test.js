@@ -119,3 +119,31 @@ test('wide search is tried when the food-only search finds nothing close', async
   const [out] = await addDishImages([{ title: 'Karjalanpiirakat', nativeName: 'Karjalanpiirakka', englishName: 'Karelian pasty' }], { fetchImpl });
   assert.equal(out.image.article, 'Karjalanpiirakka');
 });
+
+test('real Wikipedia response (Dec 2026): Fajitas and Shakshuka get their photos from thumb.wikimedia.org', async () => {
+  // Trimmed copy of what en.wikipedia.org returned for these titles.
+  const real = { batchcomplete: true, query: {
+    redirects: [{ from: 'Fajitas', to: 'Fajita' }, { from: 'Chakchouka', to: 'Shakshouka' }, { from: 'Shakshuka', to: 'Shakshouka' }],
+    pages: [
+      { pageid: 291972, ns: 0, title: 'Fajita', thumbnail: { source: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e2/Chicken_fajita_platter.jpg/960px-Chicken_fajita_platter.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail', width: 640, height: 484 },
+        pageimage: 'Chicken_fajita_platter.jpg', fullurl: 'https://en.wikipedia.org/wiki/Fajita', description: 'Tex-Mex dish', templates: [{ ns: 10, title: 'Template:Infobox food' }] },
+      { pageid: 8564070, ns: 0, title: 'Shakshouka', thumbnail: { source: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/1/18/Shakshuka_by_Calliopejen1.jpg/960px-Shakshuka_by_Calliopejen1.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail', width: 640, height: 480 },
+        pageimage: 'Shakshuka_by_Calliopejen1.jpg', fullurl: 'https://en.wikipedia.org/wiki/Shakshouka', description: 'Maghrebi dish of eggs poached in a sauce', templates: [{ ns: 10, title: 'Template:Infobox food' }] }
+    ] } };
+  const fetchImpl = async () => ({ ok: true, json: async () => real });
+  const out = await addDishImages([
+    { title: 'Shakshuka', nativeName: 'Shakshuka', altNames: ['Chakchouka'] },
+    { title: 'Fajitat', nativeName: 'Fajitas' }
+  ], { fetchImpl });
+  assert.equal(out[0].image.article, 'Shakshouka');
+  assert.match(out[0].image.url, /^https:\/\/thumb\.wikimedia\.org\//);
+  assert.equal(out[1].image.article, 'Fajita');
+});
+
+test('the CSP allows both Wikimedia image hosts', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const { IMAGE_HOSTS } = await import('../api/src/lib/wiki.js');
+  const config = JSON.parse(await readFile(new URL('../src/staticwebapp.config.json', import.meta.url), 'utf8'));
+  const csp = config.globalHeaders['Content-Security-Policy'];
+  for (const host of IMAGE_HOSTS) assert.ok(csp.includes(host.replace(/\/$/, '')), host);
+});
