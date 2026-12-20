@@ -292,7 +292,23 @@ test('frontend pages render and talk to the API correctly', async (t) => {
     assert.match(cards[0].textContent, /You have everything/);
     assert.match(cards[1].textContent, /Missing: flour/);
     assert.equal(cards[0].querySelector('a').getAttribute('href'), '#/recipes/1');
+    // compact rows: name + count; tapping opens the details
+    const details = cards[1].querySelector('.match-details');
+    const toggleBtn = cards[1].querySelector('.match-toggle');
+    assert.equal(details.hidden, true, 'details folded by default');
+    assert.equal(toggleBtn.getAttribute('aria-expanded'), 'false');
+    assert.match(toggleBtn.textContent, /Pancakes/);
+    toggleBtn.click();
+    assert.equal(details.hidden, false);
+    assert.equal(toggleBtn.getAttribute('aria-expanded'), 'true');
+    assert.match(details.textContent, /Missing: flour/);
+    assert.match(details.querySelector('.match-open').textContent, /Open recipe/);
     assert.deepEqual(JSON.parse(dom.window.localStorage.getItem('dc:pref:pantry')), ['Eggs', 'milk', 'butter'], 'remembered');
+    const basics = $('.cook-options input[type="checkbox"]');
+    basics.click(); basics.click(); // redraws the match list twice
+    const pancakes = $$('.match-card').find((card) => /Pancakes/.test(card.textContent));
+    assert.notEqual(pancakes, cards[1], 'list was redrawn');
+    assert.equal(pancakes.querySelector('.match-details').hidden, false, 'an opened card stays open when the list redraws');
     const bin = $('.have-chips .have-clear button');
     assert.ok(bin && bin.querySelector('svg'), 'clear-all is a bin icon after the last ingredient');
     assert.equal(bin.getAttribute('aria-label'), 'Clear all');

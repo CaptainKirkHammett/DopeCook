@@ -88,31 +88,49 @@ function progress(have, total) {
     el('span', { class: `match-fill${have === total ? ' full' : ''}`, 'data-pct': String(pct) }));
 }
 
-function matchCard(m, selected, onToggle) {
+/**
+ * One saved recipe in the match list: a compact row (name + how many ingredients you have).
+ * Tapping it opens the details: progress bar, the exact missing ingredients, shopping-list tick
+ * and a link to the recipe. `opened` remembers open cards across redraws.
+ */
+function matchCard(m, selected, onToggle, opened) {
   const { recipe, have, total, missing } = m;
+  const id = recipe.RecipeId;
+  const detailsId = `match-details-${id}`;
   const bar = progress(have, total);
   // width set via CSSOM (allowed by the CSP, unlike inline style attributes)
   bar.firstChild.style.width = `${Math.round((have / total) * 100)}%`;
   const pick = missing.length > 0 && el('label', { class: 'pick' },
     el('input', {
-      type: 'checkbox', checked: selected.has(recipe.RecipeId),
+      type: 'checkbox', checked: selected.has(id),
       'aria-label': t('cook.pickLabel', { title: recipe.Title }),
-      onchange: (e) => onToggle(recipe.RecipeId, e.target.checked, e.target.closest('.match-card'))
+      onchange: (e) => onToggle(id, e.target.checked, e.target.closest('.match-card'))
     }),
     el('span', { class: 'small' }, t('cook.shoppingList')));
-  return el('li', { class: `match-card${selected.has(recipe.RecipeId) ? ' picked' : ''}` },
-    el('a', { href: `#/recipes/${recipe.RecipeId}` },
-      el('div', { class: 'match-head' },
-        el('h3', {}, recipe.Title, isToTry(recipe) && el('span', { class: 'to-try-badge' }, t('badge.toTry'))),
-        el('span', { class: 'match-count' }, `${have}/${total}`)
-      ),
-      bar,
-      el('p', { class: 'small' }, missing.length
-        ? el('span', {}, el('span', { class: 'muted' }, t('cook.missing')), missing.join(', '))
-        : el('span', { class: 'ok-text' }, t('cook.everything')))
-    ),
-    pick
-  );
+  const isOpen = opened.has(id);
+  const details = el('div', { class: 'match-details', id: detailsId, hidden: !isOpen },
+    bar,
+    el('p', { class: 'small' }, missing.length
+      ? el('span', {}, el('span', { class: 'muted' }, t('cook.missing')), missing.join(', '))
+      : el('span', { class: 'ok-text' }, t('cook.everything'))),
+    el('div', { class: 'match-actions' },
+      pick,
+      el('a', { class: 'match-open', href: `#/recipes/${id}` }, t('cook.openRecipe'))));
+  const toggle = el('button', {
+    type: 'button', class: 'match-toggle', 'aria-expanded': String(isOpen), 'aria-controls': detailsId,
+    onclick: () => {
+      const open = details.hidden;
+      details.hidden = !open;
+      toggle.setAttribute('aria-expanded', String(open));
+      if (open) opened.add(id); else opened.delete(id);
+    }
+  },
+  el('span', { class: 'match-head' },
+    el('h3', {}, recipe.Title, isToTry(recipe) && el('span', { class: 'to-try-badge' }, t('badge.toTry'))),
+    el('span', { class: 'match-count', 'aria-label': t('cook.haveCount', { have, total }) }, `${have}/${total}`),
+    el('span', { class: 'match-chevron', 'aria-hidden': 'true' }, '▸')));
+  return el('li', { class: `match-card${selected.has(id) ? ' picked' : ''}` },
+    el('div', { class: 'match-box' }, toggle, details));
 }
 
 /** Stores an AI idea as a draft and opens the add-recipe form with it. */
@@ -265,6 +283,7 @@ export async function cookPage({ container, isActive }) {
 
   const save = () => setPref('pantry', have);
   const selected = new Set(); // recipes ticked for the shopping list
+  const openedMatches = new Set(); // match cards the user has opened
   let lastMatches = [];
   const copyButton = el('button', { type: 'button', class: 'btn btn-primary copy-list' });
   const copyBar = el('div', { class: 'copy-bar', hidden: true }, copyButton);
@@ -347,7 +366,7 @@ export async function cookPage({ container, isActive }) {
       : null;
     render(results,
       matches.length
-        ? el('ul', { class: 'match-list' }, matches.map((m) => matchCard(m, selected, toggle)))
+        ? el('ul', { class: 'match-list' }, matches.map((m) => matchCard(m, selected, toggle, openedMatches)))
         : el('p', { class: 'muted' }, t('cook.noneUse')),
       hint
     );
