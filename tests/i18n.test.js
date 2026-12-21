@@ -123,3 +123,15 @@ test('photo credit names the Wikipedia article', async () => {
   assert.equal(t('cook.photoCredit', { article: 'Mapo tofu' }), 'Kuva: Wikipedia · Mapo tofu');
   assert.equal(t('cook.photoCredit', { article: '' }), 'Kuva: Wikimedia Commons');
 });
+
+test('bunch / nippu: offered in both languages and shown in the chosen one', async () => {
+  const { setLang, displayUnit, unitChoices } = await import('../src/js/i18n.js');
+  setLang('fi');
+  assert.ok(unitChoices().includes('nippu'));
+  assert.equal(displayUnit('bunch'), 'nippu');
+  assert.equal(displayUnit('tbsp'), 'rkl', 'a unit saved in English is suggested in Finnish');
+  setLang('en');
+  assert.ok(unitChoices().includes('bunch'));
+  assert.equal(displayUnit('nippu'), 'bunch');
+  setLang('fi');
+});

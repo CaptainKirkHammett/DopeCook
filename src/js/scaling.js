@@ -5,7 +5,7 @@
 //   g, ml            whole numbers (nearest 0.5 below 10, so 2.5 g yeast stays sensible)
 //   dl, l, kg        one decimal, trailing ".0" removed
 //   tsp, tbsp, cup   nearest ¼, shown as fractions (¼, ½, ¾, 1 ½)
-//   pcs, clove, can, slice, pinch, or no unit (e.g. "2 eggs")   nearest ½, minimum ½
+//   pcs, clove, can, slice, pinch, bunch, or no unit (e.g. "2 eggs")   nearest ½, minimum ½
 //   anything else    up to two decimals
 // An amount that is above zero never rounds down to zero: it shows the smallest step instead.
 
@@ -16,7 +16,7 @@ const KIND_BY_UNIT = {
   tl: 'spoon', rkl: 'spoon', // Finnish teelusikka / ruokalusikka
   pcs: 'count', pc: 'count', piece: 'count', pieces: 'count', kpl: 'count',
   clove: 'count', cloves: 'count', can: 'count', cans: 'count',
-  slice: 'count', slices: 'count', pinch: 'count', pinches: 'count', '': 'count',
+  slice: 'count', slices: 'count', pinch: 'count', pinches: 'count', bunch: 'count', bunches: 'count', '': 'count',
   // Finnish
   kuppi: 'spoon', ripaus: 'count', tölkki: 'count', kynsi: 'count', viipale: 'count',
   prk: 'count', pss: 'count', nippu: 'count', litra: 'decimal', gramma: 'small'

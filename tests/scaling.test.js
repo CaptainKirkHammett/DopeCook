@@ -81,3 +81,9 @@ test('scaledAmountText combines scaling, rounding and unit', () => {
   assert.equal(scaledAmountText(ing(null, null, false), 4, 2), '');
   assert.equal(scaledAmountText(ing(2, 'dl'), 4, 4), '2 dl');
 });
+
+test('bunch scales like a count (nearest half)', async () => {
+  const { scaleQuantity, formatAmount } = await import('../src/js/scaling.js');
+  assert.equal(formatAmount(scaleQuantity(1, 'bunch', 4, 6), 'bunch'), formatAmount(scaleQuantity(1, 'nippu', 4, 6), 'nippu'));
+  assert.equal(formatAmount(scaleQuantity(1, 'nippu', 4, 6), 'nippu'), formatAmount(scaleQuantity(1, 'kpl', 4, 6), 'kpl'));
+});

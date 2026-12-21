@@ -5,7 +5,7 @@ import { readCache, writeCache, removeCache, keys, getPref, setPref } from '../c
 import { parseQuantity, formatQuantity } from '../quantity.js';
 import { resizePhoto, photoItemUrl, planPhotoChanges, MAX_PHOTOS } from '../photo.js';
 import { toast } from '../toast.js';
-import { t, unitChoices, categoryChoices, localNumber, currentLang } from '../i18n.js';
+import { t, unitChoices, categoryChoices, localNumber, currentLang, displayUnit } from '../i18n.js';
 import { catalogName, catalogOtherName } from '../names.js';
 
 
@@ -251,7 +251,8 @@ function buildForm(container, { id, state, onDirty }) {
           (v) => { ing.name = v; });
         // Picking a known ingredient fills in its usual unit, if the unit is still empty.
         nameInput.addEventListener('change', () => {
-          const unit = knownUnit(nameInput.value);
+          // in the language being used: a unit saved as "tbsp" is suggested as "rkl" in Finnish
+          const unit = displayUnit(knownUnit(nameInput.value));
           if (unit && !ing.unit) {
             ing.unit = unit;
             const unitInput = nameInput.parentElement.querySelector('.unit');

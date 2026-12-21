@@ -459,7 +459,7 @@ export const _strings = STRINGS;
 // The same unit in both languages. Stored recipes keep what was typed; only the display changes.
 const UNIT_PAIRS = [
   ['tsp', 'tl'], ['tbsp', 'rkl'], ['pcs', 'kpl'], ['cup', 'kuppi'], ['pinch', 'ripaus'],
-  ['can', 'tölkki'], ['clove', 'kynsi'], ['slice', 'viipale']
+  ['can', 'tölkki'], ['clove', 'kynsi'], ['slice', 'viipale'], ['bunch', 'nippu']
 ];
 const TO_FI = new Map(UNIT_PAIRS);
 const TO_EN = new Map(UNIT_PAIRS.map(([en, fi]) => [fi, en]));
@@ -475,8 +475,8 @@ export function displayUnit(unit) {
 /** Units offered in the form, in the current language. */
 export function unitChoices() {
   return lang === 'fi'
-    ? ['g', 'kg', 'ml', 'dl', 'l', 'tl', 'rkl', 'kpl', 'kuppi', 'ripaus', 'tölkki', 'kynsi', 'viipale', 'prk', 'pss']
-    : ['g', 'kg', 'ml', 'dl', 'l', 'tsp', 'tbsp', 'cup', 'pcs', 'pinch', 'can', 'clove', 'slice'];
+    ? ['g', 'kg', 'ml', 'dl', 'l', 'tl', 'rkl', 'kpl', 'kuppi', 'ripaus', 'tölkki', 'kynsi', 'viipale', 'nippu', 'prk', 'pss']
+    : ['g', 'kg', 'ml', 'dl', 'l', 'tsp', 'tbsp', 'cup', 'pcs', 'pinch', 'can', 'clove', 'slice', 'bunch'];
 }
 
 /** Category suggestions in the current language. */
