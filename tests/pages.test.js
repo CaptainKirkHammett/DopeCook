@@ -215,7 +215,8 @@ test('frontend pages render and talk to the API correctly', async (t) => {
     await go(dom, '#/');
     const titles = () => $$('.recipe-card h3').map((h) => h.textContent);
     assert.deepEqual(titles(), ['Salmon soup', 'Pancakes', 'Pea soup']);
-    assert.deepEqual($$('.chip').map((b) => b.textContent), ['All', 'Soup', 'Breakfast']);
+    assert.deepEqual($$('button.chip').map((b) => b.textContent), ['All', 'Soup', 'Breakfast']);
+    assert.equal($('.chips').firstElementChild.getAttribute('href'), '#/recipes/new', '+ Add recipe leads the chip row');
 
     const search = $('#recipe-search');
     search.focus();
@@ -682,9 +683,9 @@ test('frontend pages render and talk to the API correctly', async (t) => {
     assert.doesNotMatch($('#app').textContent, /\bfalse\b|\bnull\b|\bundefined\b/);
 
     // "Needs translation" filter
-    $$('.chips .chip')[1].click();
+    $$('.chips button.chip')[1].click();
     assert.equal($$('.catalog-row').length, 2);
-    $$('.chips .chip')[0].click();
+    $$('.chips button.chip')[0].click();
 
     // Typing an English name that another entry already has → 409 → toast offers Merge
     const row = $$('.catalog-row')[1];

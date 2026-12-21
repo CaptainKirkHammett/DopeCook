@@ -76,7 +76,9 @@ function buildPage(container) {
       type: 'button', class: 'chip', 'aria-pressed': String(filters.category === value),
       onclick: () => { filters.category = filters.category === value && value ? '' : value; drawChips(); drawResults(); }
     }, label);
-    render(chips, toTryChip, ...(cats.length > 1 ? [chip(t('list.all'), ''), ...cats.map((c) => chip(termLabel(c, currentLang()), c))] : []));
+    // "+ Add recipe" leads the row (editors), before the To try chip.
+    const addChip = canEdit() && el('a', { class: 'chip chip-add', href: '#/recipes/new' }, t('list.add'));
+    render(chips, addChip, toTryChip, ...(cats.length > 1 ? [chip(t('list.all'), ''), ...cats.map((c) => chip(termLabel(c, currentLang()), c))] : []));
   }
 
   function drawResults() {
@@ -84,7 +86,9 @@ function buildPage(container) {
       controls.hidden = true;
       render(results, el('section', { class: 'card empty' },
         el('h2', {}, t('list.emptyTitle')),
-        el('p', {}, canEdit() ? t('list.emptyEditor') : t('list.emptyViewer'))
+        el('p', {}, canEdit() ? t('list.emptyEditor') : t('list.emptyViewer')),
+        // the chip row (with "+ Add recipe") is hidden while the list is empty
+        canEdit() && el('a', { class: 'btn btn-primary', href: '#/recipes/new' }, t('list.add'))
       ));
       return;
     }
@@ -109,7 +113,6 @@ function buildPage(container) {
 
   render(container,
     el('div', { class: 'page-actions' },
-      canEdit() && el('a', { class: 'btn btn-primary', href: '#/recipes/new' }, t('list.add')),
       el('a', { class: 'btn btn-quiet', href: '#/cook' }, t('list.cook')),
       el('a', { class: 'btn btn-quiet', href: '#/plan' }, t('list.plan')),
       status
