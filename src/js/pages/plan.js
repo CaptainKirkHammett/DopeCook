@@ -12,7 +12,9 @@ import { canEdit, isAiEnabled } from '../session.js';
 import { normalize } from '../search.js';
 import { t, currentLang, displayUnit, localDate, localNumber } from '../i18n.js';
 import { ingredientLabel, ingredientAliases } from '../names.js';
-import { ingredientList, splitTyped } from '../matching.js';
+import { ingredientList } from '../matching.js';
+import { chipInput } from '../chips.js';
+import { suggestionNames } from './cook.js';
 import { buildShoppingList, shoppingLines, SECTION_ORDER } from '../shopping.js';
 
 const PLAN_CACHE = 'recipes:plan'; // starts with "recipe": cleared on logout like the other copies
@@ -152,8 +154,11 @@ export async function planPage({ container, isActive }) {
   let busy = false;
   const countInput = el('input', { type: 'text', id: 'plan-count', inputmode: 'numeric', value: String(draft?.count ?? getPref('planCount') ?? 5) });
   const servingsInput = el('input', { type: 'text', id: 'plan-servings', inputmode: 'decimal', value: String(draft?.servings ?? getPref('planServings') ?? 8) });
-  const haveInput = el('input', { type: 'text', id: 'plan-have', autocomplete: 'off',
-    value: (Array.isArray(getPref('pantry')) ? getPref('pantry') : []).join(', '), placeholder: t('plan.havePlaceholder') });
+  // Same chips as the cook page; both pages share the 'pantry' list.
+  const pantry = chipInput({ id: 'plan-have', listId: 'plan-have-suggestions', initial: Array.isArray(getPref('pantry')) ? getPref('pantry') : [],
+    onChange: (list) => setPref('pantry', list) });
+  const showNames = (known) => pantry.setNames(suggestionNames(known, recipes));
+  showNames(readCache(keys.ingredients));
   const wishInput = el('input', { type: 'text', id: 'plan-wish', maxlength: '80', autocomplete: 'off',
     value: draft?.wish ?? getPref('planWish') ?? '', placeholder: t('plan.wishPlaceholder') });
   const status = el('p', { class: 'muted small', 'aria-live': 'polite' });
@@ -167,8 +172,7 @@ export async function planPage({ container, isActive }) {
     setPref('planCount', count);
     setPref('planServings', servings);
     setPref('planWish', wishInput.value.trim());
-    const have = splitTyped(haveInput.value);
-    setPref('pantry', have);
+    const have = pantry.values();
     return { count, servings, wish: wishInput.value.trim(), have };
   };
   const asLocked = (d) => (d.recipeId ? { recipeId: d.recipeId, title: d.title } : { title: d.idea.title, ingredients: d.idea.ingredients });
@@ -266,9 +270,9 @@ export async function planPage({ container, isActive }) {
       el('h2', {}, t('plan.newTitle'), el('span', { class: 'ai-stamp inline', title: t('list.aiStampTitle') }, t('list.aiStamp'))),
       el('p', { class: 'muted small' }, t('plan.newHint')),
       el('div', { class: 'field-row' }, field(countInput, t('plan.count')), field(servingsInput, t('plan.servings'))),
-      field(haveInput, t('plan.have')),
+      el('div', { class: 'field' }, el('label', { for: 'plan-have' }, t('plan.have')), pantry.row, pantry.suggestions, pantry.chips),
       field(wishInput, t('cook.themeLabel')),
-      el('button', { type: 'button', class: 'btn btn-primary', onclick: plan }, t('plan.make')),
+      el('button', { type: 'button', class: 'btn btn-primary plan-make', onclick: plan }, t('plan.make')),
       status,
       draftBox);
     drawDraft();
@@ -295,6 +299,13 @@ export async function planPage({ container, isActive }) {
   // Fresh copies in the background: the current plan, and the recipe list the planner chooses from.
   loadCurrent();
   api('recipes', { quiet: true }).then((res) => {
-    if (Array.isArray(res?.recipes)) { recipes = res.recipes; writeCache(keys.list, recipes); }
+    if (Array.isArray(res?.recipes)) { recipes = res.recipes; writeCache(keys.list, recipes); showNames(readCache(keys.ingredients)); }
   }).catch(() => {});
+  if (canEdit() && isAiEnabled()) {
+    api('ingredients', { quiet: true }).then((res) => {
+      if (!Array.isArray(res?.ingredients)) return;
+      writeCache(keys.ingredients, res.ingredients);
+      if (isActive()) showNames(res.ingredients);
+    }).catch(() => { /* suggestions are optional */ });
+  }
 }

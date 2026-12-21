@@ -4,8 +4,9 @@
 import { api } from '../api.js';
 import { el, render } from '../dom.js';
 import { readCache, writeCache, keys, getPref, setPref } from '../cache.js';
-import { matchRecipes, splitTyped, ingredientList, shoppingList } from '../matching.js';
+import { matchRecipes, ingredientList, shoppingList } from '../matching.js';
 import { copyLines } from '../clipboard.js';
+import { chipInput } from '../chips.js';
 import { toast } from '../toast.js';
 import { canEdit, isAiEnabled } from '../session.js';
 import { normalize, isToTry } from '../search.js';
@@ -51,19 +52,6 @@ function ideaPhoto(idea) {
 }
 
 /** Small bin icon (SVG built with DOM calls: no innerHTML). */
-function binIcon() {
-  const ns = 'http://www.w3.org/2000/svg';
-  const svg = document.createElementNS(ns, 'svg');
-  svg.setAttribute('viewBox', '0 0 24 24');
-  svg.setAttribute('aria-hidden', 'true');
-  svg.setAttribute('focusable', 'false');
-  for (const d of ['M4 7h16', 'M9 7V4h6v3', 'M6 7l1 13h10l1-13', 'M10 11v6', 'M14 11v6']) {
-    const path = document.createElementNS(ns, 'path');
-    path.setAttribute('d', d);
-    svg.append(path);
-  }
-  return svg;
-}
 
 /**
  * Suggestions for the "what do you have" box: ingredient names from the server (most used first),
@@ -282,13 +270,7 @@ export async function cookPage({ container, isActive }) {
   let have = Array.isArray(getPref('pantry')) ? getPref('pantry') : [];
   let ignoreBasics = getPref('ignoreBasics') !== false;
   let known = Array.isArray(readCache(keys.ingredients)) ? readCache(keys.ingredients) : [];
-  const suggestions = el('datalist', { id: 'have-suggestions' });
-
-  const input = el('input', {
-    id: 'have-input', type: 'text', list: 'have-suggestions', autocomplete: 'off', enterkeyhint: 'done',
-    placeholder: t('cook.placeholder'), 'aria-label': t('cook.inputLabel')
-  });
-  const chips = el('ul', { class: 'have-chips', 'aria-label': t('cook.chipsLabel') });
+  const pantry = chipInput({ initial: have, onChange: (list) => { have = list; save(); draw(); } });
   const results = el('div', { class: 'match-results' });
   const basicsBox = el('input', { id: 'ignore-basics', type: 'checkbox', checked: ignoreBasics });
 
@@ -317,37 +299,12 @@ export async function cookPage({ container, isActive }) {
     if (!ok) render(copyBar, copyButton, el('pre', { class: 'copy-fallback' }, items.join('\n')));
   });
 
-  function addFromInput() {
-    const items = splitTyped(input.value);
-    for (const item of items) {
-      if (!have.some((h) => normalize(h) === normalize(item))) have.push(item);
-    }
-    input.value = '';
-    save();
-    draw();
-  }
-
   function drawSuggestions() {
-    const added = new Set(have.map(normalize));
-    render(suggestions, ...suggestionNames(known, recipes)
-      .filter((n) => !added.has(normalize(n)))
-      .map((n) => el('option', { value: n })));
+    pantry.setNames(suggestionNames(known, recipes));
   }
 
   function draw() {
     drawSuggestions();
-    render(chips, ...have.map((h) => el('li', { class: 'have-chip' },
-      el('span', {}, h),
-      el('button', { type: 'button', 'aria-label': t('cook.removeChip', { name: h }), onclick: () => {
-        have = have.filter((x) => x !== h); save(); draw();
-      } }, '✕')
-    )),
-    // Clear all: a bin icon right after the last ingredient.
-    have.length > 0 && el('li', { class: 'have-clear' },
-      el('button', {
-        type: 'button', 'aria-label': t('cook.clearAll'), title: t('cook.clearAll'),
-        onclick: () => { have = []; save(); draw(); }
-      }, binIcon())));
     if (!have.length) {
       lastMatches = [];
       selected.clear();
@@ -384,13 +341,6 @@ export async function cookPage({ container, isActive }) {
     updateCopyBar();
   }
 
-  input.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') { e.preventDefault(); addFromInput(); }
-  });
-  input.addEventListener('input', (e) => {
-    // Tapping a suggestion adds it straight away; typing a comma adds what was typed.
-    if (e.inputType === 'insertReplacementText' || /[,;]/.test(input.value)) addFromInput();
-  });
   basicsBox.addEventListener('change', () => { ignoreBasics = basicsBox.checked; setPref('ignoreBasics', ignoreBasics); draw(); });
 
   // Saved-recipe matches can fold away behind a Show/Hide button. They fold when Ask AI is used;
@@ -411,12 +361,9 @@ export async function cookPage({ container, isActive }) {
     el('p', { class: 'back' }, el('a', { href: '#/' }, t('nav.allRecipes'))),
     el('h2', {}, t('cook.title')),
     el('label', { for: 'have-input' }, t('cook.have')),
-    el('div', { class: 'have-row' },
-      input,
-      el('button', { type: 'button', class: 'btn btn-primary btn-compact', onclick: addFromInput }, t('cook.add'))
-    ),
-    suggestions,
-    chips,
+    pantry.row,
+    pantry.suggestions,
+    pantry.chips,
     el('div', { class: 'cook-options' },
       el('label', { class: 'check' }, basicsBox, t('cook.basics'))
     ),

@@ -856,13 +856,19 @@ test('frontend pages render and talk to the API correctly', async (t) => {
     responses['POST /api/plan-suggest'] = [200, { remainingToday: 29, dishes: [
       { recipeId: 7, shares: ['onion'] }, { idea, shares: ['onion'] }
     ] }];
+    // at home: the same chips as the cook page
+    $('#plan-have').value = 'Lentils';
+    $('#plan-have').dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Enter' }));
+    assert.ok($$('.plan-planner .have-chip').some((li) => /Lentils/.test(li.textContent)), 'typed ingredient becomes a chip');
+    assert.ok(JSON.parse(dom.window.localStorage.getItem('dc:pref:pantry')).includes('Lentils'), 'shared with the cook page');
     $('#plan-count').value = '2';
     $('#plan-servings').value = '4';
-    $('.plan-planner .btn-primary').click();
+    $('.plan-make').click();
     await tick(50);
     let sent = calls.filter((c) => c.url === '/api/plan-suggest').pop();
     assert.equal(sent.body.count, 2);
     assert.equal(sent.body.servings, 4);
+    assert.ok(sent.body.have.includes('Lentils'));
     assert.deepEqual(sent.body.recipes[0].id, 7, 'own recipe list sent from the phone');
     let cards = $$('.plan-planner .dish-card');
     assert.equal(cards.length, 2);
@@ -896,7 +902,8 @@ test('frontend pages render and talk to the API correctly', async (t) => {
     assert.match(current.textContent, /2 dishes, 2 still to eat/);
     // shopping list: salmon soup is for 4 → same amounts; idea ingredients by name
     assert.match(current.querySelector('.shopping').textContent, /salmon 400 g/);
-    assert.match(current.querySelector('.shopping').textContent, /red lentils/);
+    assert.match(current.querySelector('.shopping').textContent, /cumin/, 'new dish: names only');
+    assert.doesNotMatch(current.querySelector('.shopping').textContent, /lentils/, 'what is at home is left out');
 
     // tick a dish as eaten
     responses['PUT /api/meal-plan/items/11'] = [200, { ok: true }];

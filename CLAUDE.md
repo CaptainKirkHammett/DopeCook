@@ -37,6 +37,7 @@ Read `SPEC.md` for the full product spec. This file covers how to work in the re
     names.js             ingredient names in FI/EN: ingredientLabel(), catalogName()
     terms.js             common categories in FI/EN (fixed list): termLabel(), termKey()
     i18n.js              Finnish (default) / English: t('key'), displayUnit(), localNumber(), unit/category choices
+    chips.js             "at home" chip input (type/suggest → chips with ✕, bin clears all), shared by #/cook and #/plan
     clipboard.js         copyLines(): copies a <ul><li> list via selection (Keep makes one checkbox per item)
     shopping.js          meal-plan shopping list: sum amounts, store sections (pure, unit-tested)
     pwa.js               service worker registration, Install app button, clearPhotoCache() on logout
