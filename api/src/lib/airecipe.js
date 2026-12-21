@@ -10,14 +10,14 @@ const UNITS = {
 };
 
 /** Chat messages for one recipe. `categories` = the form's category choices (to pick from). */
-export function buildRecipeMessages(title, { lang = 'fi', servings = 4, categories = [] } = {}) {
+export function buildRecipeMessages(title, { lang = 'fi', servings = 8, categories = [] } = {}) {
   const fi = lang === 'fi';
   const dish = String(title ?? '').replace(/[\u0000-\u001f\u007f"]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120);
   const system = [
     'You write one recipe for a family recipe book: the authentic, traditional version of the named dish, the way it is made',
     'in its home region, following the versions home cooks rate most highly. Do not invent a fusion version.',
     'Answer with JSON only, no other text:',
-    '{"title":"...","description":"1-2 sentences about the dish","category":"...","baseServings":4,"prepMinutes":15,"cookMinutes":30,',
+    '{"title":"...","description":"1-2 sentences about the dish","category":"...","baseServings":8,"prepMinutes":15,"cookMinutes":30,',
     '"ingredients":[{"quantity":2,"unit":"dl","name":"...","note":"..."}],"steps":["..."]}',
     `Write in ${fi ? 'Finnish' : 'English'}. "title": the dish's usual name in ${fi ? 'Finnish' : 'English'} (keep the authentic name if that is what people call it).`,
     `Make it for ${servings} servings. Use metric amounts. Units only from: ${fi ? UNITS.fi : UNITS.en}, or "" for none.`,
@@ -38,7 +38,7 @@ export function buildRecipeMessages(title, { lang = 'fi', servings = 4, categori
  * Turns the model's answer into a safe draft for the form, or null if it isn't a usable recipe.
  * Goes through the same validation as a saved recipe.
  */
-export function parseRecipe(content, { fallbackTitle = '', servings = 4 } = {}) {
+export function parseRecipe(content, { fallbackTitle = '', servings = 8 } = {}) {
   if (typeof content !== 'string') return null;
   const start = content.indexOf('{');
   const end = content.lastIndexOf('}');

@@ -45,3 +45,8 @@ test('parseRecipe: not a dish, broken or empty answers give null; silly numbers 
   assert.equal(r.baseServings, 2);
   assert.equal(r.prepMinutes, null);
 });
+
+test('AI recipes default to 8 servings', () => {
+  assert.match(buildRecipeMessages('Lohikeitto')[0].content, /for 8 servings/);
+  assert.equal(parseRecipe('{"ingredients":[{"name":"lohi","quantity":1}]}', { fallbackTitle: 'L' }).baseServings, 8);
+});

@@ -49,7 +49,7 @@ function emptyIngredient() {
 function toState(r) {
   if (!r) {
     return {
-      title: '', description: '', baseServings: '4', prepMinutes: '', cookMinutes: '',
+      title: '', description: '', baseServings: '8', prepMinutes: '', cookMinutes: '',
       category: '', addedBy: getPref('addedBy') || '', tried: true,
       ingredients: [emptyIngredient(), emptyIngredient(), emptyIngredient()],
       steps: [''],
@@ -235,7 +235,7 @@ function buildForm(container, { id, state, onDirty }) {
       button.textContent = t('edit.aiFilling');
       try {
         const res = await api('ai-recipe', { method: 'POST', body: {
-          title: dish, servings: parseQuantity(state.baseServings) || 4, lang: currentLang(), categories: categoryChoices()
+          title: dish, servings: parseQuantity(state.baseServings) || 8, lang: currentLang(), categories: categoryChoices()
         } });
         const r = res.recipe;
         const searchUrl = recipeSearchUrl(dish);

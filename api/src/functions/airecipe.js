@@ -22,7 +22,7 @@ app.http('aiRecipe', {
     const body = await readJson(request);
     const title = typeof body?.title === 'string' ? body.title.trim() : '';
     if (!title) return { status: 400, jsonBody: { error: 'Write the dish name first' } };
-    const servings = Number(body?.servings) > 0 && Number(body.servings) <= 100 ? Number(body.servings) : 4;
+    const servings = Number(body?.servings) > 0 && Number(body.servings) <= 100 ? Number(body.servings) : 8;
     const lang = body?.lang === 'en' ? 'en' : 'fi';
     const categories = (Array.isArray(body?.categories) ? body.categories : [])
       .map((x) => String(x).trim().slice(0, 40)).filter(Boolean).slice(0, 20);

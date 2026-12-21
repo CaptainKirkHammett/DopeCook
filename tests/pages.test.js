@@ -175,7 +175,7 @@ test('frontend pages render and talk to the API correctly', async (t) => {
     const post = calls.find((c) => c.method === 'POST' && c.url === '/api/recipes');
     assert.ok(post, 'POST sent');
     assert.equal(post.body.title, 'Pancakes');
-    assert.equal(post.body.baseServings, 4);
+    assert.equal(post.body.baseServings, 8, "new recipes default to 8 servings");
     assert.deepEqual(post.body.ingredients.map((i) => [i.quantity, i.unit, i.name]), [[1.5, 'dl', 'flour'], [null, '', 'salt']]);
     assert.equal(dom.window.location.hash, '#/recipes/8');
   });
@@ -818,7 +818,7 @@ test('frontend pages render and talk to the API correctly', async (t) => {
     $('.ai-fill').click();
     await tick(50);
     const sent = calls.filter((c) => c.url === '/api/ai-recipe').pop();
-    assert.deepEqual([sent.body.title, sent.body.servings, sent.body.lang], ['Shakshuka', 4, 'en']);
+    assert.deepEqual([sent.body.title, sent.body.servings, sent.body.lang], ['Shakshuka', 8, 'en'], 'default 8 servings');
     assert.equal($('#f-description').value, 'Eggs poached in a spiced tomato sauce.');
     const names = $$('.ingredient-row .name').map((i) => i.value);
     assert.deepEqual(names, ['egg', 'cumin']);
