@@ -797,6 +797,44 @@ test('frontend pages render and talk to the API correctly', async (t) => {
     assert.equal(saved.body.links.length, 4);
   });
 
+  await t.test('new recipe: Fill with AI fills the form from the dish name', async () => {
+    const { setAiEnabled } = await import('../src/js/session.js');
+    setAiEnabled(true);
+    await go(dom, '#/recipes/new');
+    await tick();
+    const fill = $('.ai-fill');
+    assert.ok(fill, 'button shown for new recipes when AI is on');
+    fill.click();
+    assert.match($('.ai-fill-box').textContent, /Type the dish name first/);
+
+    $('#f-title').value = 'Shakshuka';
+    $('#f-title').dispatchEvent(new dom.window.Event('input'));
+    responses['POST /api/ai-recipe'] = [200, { remainingToday: 28, recipe: {
+      title: 'Shakshuka', description: 'Eggs poached in a spiced tomato sauce.', category: 'Breakfast', baseServings: 4,
+      prepMinutes: 10, cookMinutes: 25,
+      ingredients: [{ name: 'egg', quantity: 6, unit: 'pcs', note: '', scales: true }, { name: 'cumin', quantity: 1.5, unit: 'tsp', note: 'ground', scales: true }],
+      steps: ['Fry the onion.', 'Add tomatoes.', 'Crack in the eggs.']
+    } }];
+    $('.ai-fill').click();
+    await tick(50);
+    const sent = calls.filter((c) => c.url === '/api/ai-recipe').pop();
+    assert.deepEqual([sent.body.title, sent.body.servings, sent.body.lang], ['Shakshuka', 4, 'en']);
+    assert.equal($('#f-description').value, 'Eggs poached in a spiced tomato sauce.');
+    const names = $$('.ingredient-row .name').map((i) => i.value);
+    assert.deepEqual(names, ['egg', 'cumin']);
+    assert.equal($$('.ingredient-row')[1].querySelector('.qty').value, '1.5');
+    assert.equal($$('.step-row textarea').length, 3);
+    const link = $$('.link-row').pop();
+    assert.match(link.querySelector('.link-url').value, /google\.com\/search.*authentic%20Shakshuka%20recipe/);
+    assert.match(link.querySelector('.link-title').value, /Compare with rated recipes: Shakshuka/);
+    assert.ok($$('input[name="tried"]').find((r) => r.value === 'no').checked, 'marked to try');
+
+    // editing an existing recipe has no AI fill button
+    await go(dom, '#/recipes/7/edit');
+    await tick();
+    assert.equal($('.ai-fill'), null);
+  });
+
   await t.test('401 sends you to login and clears the saved recipes', async () => {
     responses['GET /api/recipes'] = [401, { error: 'Not logged in' }];
     dom.window.localStorage.removeItem('dc:recipes:list');

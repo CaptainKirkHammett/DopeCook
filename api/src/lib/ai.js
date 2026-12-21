@@ -84,7 +84,7 @@ export function cleanTheme(v) {
   return String(v ?? '').replace(/[\u0000-\u001f\u007f"]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
 }
 
-const text = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+export const text = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 
 /** Pulls the JSON object out of the model's answer and keeps only valid, known parts. */
 /** Loose match between one of our ingredients and what the AI says a dish uses ("porkkana" ~ "porkkanaa"). */

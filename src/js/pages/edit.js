@@ -7,6 +7,8 @@ import { resizePhoto, photoItemUrl, planPhotoChanges, MAX_PHOTOS } from '../phot
 import { toast } from '../toast.js';
 import { t, unitChoices, categoryChoices, localNumber, currentLang, displayUnit } from '../i18n.js';
 import { catalogName, catalogOtherName } from '../names.js';
+import { canEdit, isAiEnabled } from '../session.js';
+import { recipeSearchUrl } from './cook.js';
 
 
 // The shared ingredient catalog (from /api/ingredients), for autofill.
@@ -220,6 +222,55 @@ function field(id, label, input) {
 }
 
 function buildForm(container, { id, state, onDirty }) {
+  // "Fill with AI" (new recipes only): the AI writes the dish's authentic recipe from its name.
+  function aiFillBox() {
+    const button = el('button', { type: 'button', class: 'btn btn-quiet ai-fill' }, t('edit.aiFill'));
+    const note = el('p', { class: 'muted small', 'aria-live': 'polite' }, t('edit.aiFillHint'));
+    button.addEventListener('click', async () => {
+      const dish = state.title.trim();
+      if (!dish) { note.textContent = t('edit.aiFillNeedsTitle'); document.getElementById('f-title')?.focus(); return; }
+      const hasContent = state.ingredients.some((i) => i.name.trim()) || state.steps.some((s) => s.trim());
+      if (hasContent && !confirm(t('edit.aiFillReplace'))) return;
+      button.disabled = true;
+      button.textContent = t('edit.aiFilling');
+      try {
+        const res = await api('ai-recipe', { method: 'POST', body: {
+          title: dish, servings: parseQuantity(state.baseServings) || 4, lang: currentLang(), categories: categoryChoices()
+        } });
+        const r = res.recipe;
+        const searchUrl = recipeSearchUrl(dish);
+        const next = {
+          ...state, // photos, links and "added by" are kept
+          title: r.title || dish,
+          description: r.description || state.description,
+          baseServings: localNumber(formatQuantity(r.baseServings)),
+          prepMinutes: r.prepMinutes ?? '',
+          cookMinutes: r.cookMinutes ?? '',
+          category: r.category || state.category,
+          tried: false, // a new recipe, still to try
+          ingredients: r.ingredients.map((i) => ({
+            quantity: i.quantity === null ? '' : localNumber(formatQuantity(i.quantity)),
+            unit: displayUnit(i.unit || ''), name: i.name, note: i.note || '', scales: i.scales
+          })),
+          steps: r.steps.length ? r.steps : [''],
+          // a link for comparing with real, rated recipes (the AI writes from what it learned)
+          links: state.links.some((l) => l.url === searchUrl)
+            ? state.links
+            : [...state.links, { url: searchUrl, title: t('edit.aiSearchLink', { name: dish }) }]
+        };
+        buildForm(container, { id, state: next, onDirty });
+        onDirty();
+        toast(t('edit.aiFilled'));
+      } catch (err) {
+        if (err.status === 401) return;
+        button.disabled = false;
+        button.textContent = t('edit.aiFill');
+        note.textContent = err.message;
+      }
+    });
+    return el('div', { class: 'ai-fill-box' }, button, note);
+  }
+
   const isNew = !id;
   const message = el('p', { class: 'status', 'aria-live': 'polite' });
   const ingredientsBox = el('div', { class: 'rows' });
@@ -375,6 +426,7 @@ function buildForm(container, { id, state, onDirty }) {
     el('p', { class: 'back' }, el('a', { href: isNew ? '#/' : `#/recipes/${id}` }, t('nav.cancel'))),
     el('h2', {}, isNew ? t('edit.new') : t('edit.edit')),
     field('f-title', t('edit.title'), textInput('title', { required: true, maxlength: 200 })),
+    isNew && isAiEnabled() && canEdit() && aiFillBox(),
     field('f-description', t('edit.description'), description),
     el('div', { class: 'field-row' },
       field('f-baseServings', t('edit.servings'), textInput('baseServings', { inputmode: 'decimal' })),
