@@ -7,6 +7,8 @@ export const MAX_RECIPES_IN_PROMPT = 150;
 // against this limit, so 1000 cut their JSON short. It's a ceiling, not a cost: a normal answer
 // is still ~500-800 tokens.
 export const MAX_TOKENS = 6000; // full authentic ingredient lists for 10 ideas need room
+// Higher = more varied, less obvious ideas (0..2 in the Chat Completions API).
+export const TEMPERATURE = 0.9;
 export const IDEA_COUNT = 10; // per AI call; a batch of 20 = two calls side by side
 export const MAX_IDEAS_TOTAL = 100; // "load more" stops here
 // The two calls of a batch split the world's cuisines, so they don't repeat each other.
@@ -53,7 +55,7 @@ export function buildMessages(have, recipes, {
     includeFamily
       ? 'familyMatches: up to 5 recipes from the family list that fit best what they have (use the numeric id from the list). Empty if none fit.'
       : 'familyMatches: always [] (not needed this time).',
-    `newIdeas: up to ${IDEA_COUNT} different simple dishes that genuinely use what they have, from many different cuisines: spread them across ${cuisines || 'Scandinavian/Finnish, other European (Italian, French, Spanish, Greek…), Indian, Chinese, Japanese or Korean, Thai or Vietnamese, Middle Eastern/Arabic, Mexican or Latin American and African'} cooking, with at most 2 from the same cuisine; name the cuisine in "cuisine". For each idea also give "nativeName": the authentic name of the dish as people call it in its home country, written only in Latin (English) letters, without tone marks or other scripts (e.g. "Mapo Doufu", "Shakshuka", "Kaalikääryleet"). Also give "englishName": the name the dish most commonly goes by in English (as on English Wikipedia, e.g. "Mapo tofu", "Cabbage roll"), and "altNames": up to 3 other common spellings or names of the same dish (e.g. "Ma po tofu"). Prefer well-known, popular dishes that home cooks consistently rate highly over unusual combinations, and use the dish's usual name so it is easy to look up; assume salt, pepper, oil and water are available. In "description", describe the dish itself in 1-2 sentences (what it is, its taste and texture, where and when it is eaten), not how to cook it. In "ingredients", list the dish's complete authentic ingredient list (up to 15 items), not only what they have: include the characteristic and less common ingredients that make it authentic (specific spices, pastes, sauces, herbs, e.g. "doubanjiang", "Sichuan peppercorns", "fenugreek leaves", "sumac"), named specifically ("smoked paprika", not "spices"); leave out salt, pepper, oil and water. Be honest: "ingredients" must be the dish's real, usual recipe. NEVER add one of their ingredients to a dish that does not normally contain it, and never bend a dish to fit. In "uses", copy exactly from their list the ingredients the dish really, typically uses (at least one); a dish that uses none of them does not belong in the answer. If there are not enough dishes that honestly fit (for example after many have already been suggested), return fewer ideas: fewer honest ideas are better than stretched ones.`,
+    `newIdeas: aim for ${IDEA_COUNT} different dishes that use what they have, from many different cuisines: spread them across ${cuisines || 'Scandinavian/Finnish, other European (Italian, French, Spanish, Greek…), Indian, Chinese, Japanese or Korean, Thai or Vietnamese, Middle Eastern/Arabic, Mexican or Latin American and African'} cooking, with at most 2 from the same cuisine; name the cuisine in "cuisine". For each idea also give "nativeName": the authentic name of the dish as people call it in its home country, written only in Latin (English) letters, without tone marks or other scripts (e.g. "Mapo Doufu", "Shakshuka", "Kaalikääryleet"). Also give "englishName": the name the dish most commonly goes by in English (as on English Wikipedia, e.g. "Mapo tofu", "Cabbage roll"), and "altNames": up to 3 other common spellings or names of the same dish (e.g. "Ma po tofu"). Mix well-loved classics with less familiar regional dishes and home-style variations, and use each dish's usual name so it is easy to look up; assume salt, pepper, oil and water are available. In "description", describe the dish itself in 1-2 sentences (what it is, its taste and texture, where and when it is eaten), not how to cook it. In "ingredients", list the dish's complete authentic ingredient list (up to 15 items), not only what they have: include the characteristic and less common ingredients that make it authentic (specific spices, pastes, sauces, herbs, e.g. "doubanjiang", "Sichuan peppercorns", "fenugreek leaves", "sumac"), named specifically ("smoked paprika", not "spices"); leave out salt, pepper, oil and water. Be honest: "ingredients" must be the dish's real, usual recipe. NEVER add one of their ingredients to a dish that does not normally contain it, and never bend a dish to fit. In "uses", copy exactly from their list the ingredients the dish really uses (at least one). A dish may use just one of their ingredients, even a smaller one: be generous and fill the list with real dishes. Only if no more real dishes exist, return fewer.`,
     ...(wish ? [
       'The family typed a wish for this search (in the user message). Every idea MUST fit it, e.g. "vegan" = no meat, fish, '
       + 'dairy, eggs or honey; "christmas" / "joulu" = dishes traditionally eaten at Christmas; "barbecue" / "grilli" = grilled dishes; '
@@ -129,9 +131,11 @@ export function parseSuggestions(content, validIds, have = []) {
       saidUses: Array.isArray(i?.uses)
     }))
     .filter((i) => i.title);
+  // Keep an idea if its "uses" or its own ingredient list names one of ours.
   const checkUses = have.length > 0 && newIdeas.some((i) => i.saidUses);
+  const usesOurs = (i) => i.uses.length > 0 || i.ingredients.some((x) => have.some((h) => sameIngredient(h, x)));
   const honest = newIdeas
-    .filter((i) => !checkUses || i.uses.length > 0)
+    .filter((i) => !checkUses || usesOurs(i))
     .map(({ saidUses, ...i }) => i)
     .slice(0, IDEA_COUNT);
   return { familyMatches, newIdeas: honest };
@@ -146,7 +150,7 @@ export async function callChat(messages, config, { fetchImpl = fetch, timeoutMs 
     res = await fetchImpl(config.endpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${config.key}` },
-      body: JSON.stringify({ model: config.model, messages, max_tokens: MAX_TOKENS, temperature: 0.4 }),
+      body: JSON.stringify({ model: config.model, messages, max_tokens: MAX_TOKENS, temperature: TEMPERATURE }),
       signal: controller.signal
     });
   } catch {

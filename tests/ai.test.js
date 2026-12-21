@@ -80,14 +80,14 @@ test('thinking models: room for the answer, fences stripped, cut-off answers exp
 test('asks for 10 new ideas and keeps up to 10', async () => {
   const { buildMessages, parseSuggestions, IDEA_COUNT } = await import('../api/src/lib/ai.js');
   assert.equal(IDEA_COUNT, 10);
-  assert.match(buildMessages(['egg'], [])[0].content, /up to 10 different/);
+  assert.match(buildMessages(['egg'], [])[0].content, /aim for 10 different/);
   const ideas = Array.from({ length: 12 }, (_, i) => ({ title: `Idea ${i}`, ingredients: ['egg'], method: 'Cook.' }));
   assert.equal(parseSuggestions(JSON.stringify({ familyMatches: [], newIdeas: ideas }), []).newIdeas.length, 10);
 });
 
-test('prompt prefers popular, highly rated dishes', async () => {
+test('prompt mixes well-loved classics with regional dishes', async () => {
   const { buildMessages } = await import('../api/src/lib/ai.js');
-  assert.match(buildMessages(['egg'], [])[0].content, /rate highly/);
+  assert.match(buildMessages(['egg'], [])[0].content, /well-loved classics with less familiar regional dishes/);
 });
 
 test('ideas are spread across cuisines and keep the cuisine name', async () => {
@@ -180,16 +180,28 @@ test('honesty: ideas must really use one of our ingredients; fewer is fine', asy
   const { buildMessages, parseSuggestions } = await import('../api/src/lib/ai.js');
   const prompt = buildMessages(['porkkana'], [])[0].content;
   assert.match(prompt, /NEVER add one of their ingredients to a dish that does not normally contain it/);
-  assert.match(prompt, /return fewer ideas/);
+  assert.match(prompt, /A dish may use just one of their ingredients/);
   const answer = JSON.stringify({ familyMatches: [], newIdeas: [
     { title: 'Porkkanalaatikko', ingredients: ['porkkana', 'riisi'], uses: ['porkkanaa'] },
     { title: 'Lanttulaatikko', ingredients: ['lanttu', 'selleri'], uses: ['selleri'] },  // not one of ours
-    { title: 'Rosolli', ingredients: ['punajuuri'], uses: [] }                          // uses none
+    { title: 'Rosolli', ingredients: ['punajuuri'], uses: [] },                         // uses none
+    { title: 'Kermaperunat', ingredients: ['peruna', 'kerma'], uses: [] }               // "uses" forgotten, but its list has ours
   ] });
   const out = parseSuggestions(answer, [], ['porkkana', 'kerma']);
-  assert.deepEqual(out.newIdeas.map((i) => i.title), ['Porkkanalaatikko']);
+  assert.deepEqual(out.newIdeas.map((i) => i.title), ['Porkkanalaatikko', 'Kermaperunat']);
   assert.deepEqual(out.newIdeas[0].uses, ['porkkanaa']);
   // a model that ignores "uses" altogether doesn't lose every idea
   const old = JSON.stringify({ familyMatches: [], newIdeas: [{ title: 'A', ingredients: ['x'] }] });
   assert.equal(parseSuggestions(old, [], ['porkkana']).newIdeas.length, 1);
+});
+
+test('more varied answers: higher temperature is sent', async () => {
+  const { callChat, TEMPERATURE } = await import('../api/src/lib/ai.js');
+  assert.ok(TEMPERATURE >= 0.8);
+  let sent;
+  await callChat([], { endpoint: 'x', key: 'k', model: 'm' }, { fetchImpl: async (_u, o) => {
+    sent = JSON.parse(o.body);
+    return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: '{}' } }] }) };
+  } });
+  assert.equal(sent.temperature, TEMPERATURE);
 });
