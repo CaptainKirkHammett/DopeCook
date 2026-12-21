@@ -58,10 +58,12 @@ function buildPage(container) {
     id: 'recipe-search', type: 'search', placeholder: t('list.searchPlaceholder'),
     autocomplete: 'off', enterkeyhint: 'search', 'aria-label': t('list.searchLabel'), value: filters.query
   });
+  // Row with "+ Add recipe" (left) and the To try chip (right); category chips get their own row below.
+  const topRow = el('div', { class: 'chips-top' });
   const chips = el('div', { class: 'chips', role: 'group', 'aria-label': t('list.filterLabel') });
   const count = el('p', { class: 'muted small result-count', 'aria-live': 'polite' });
   const results = el('div');
-  const controls = el('div', { class: 'list-controls' }, search, chips, count);
+  const controls = el('div', { class: 'list-controls' }, search, topRow, chips, count);
 
   function drawChips() {
     const cats = categoriesOf(recipes);
@@ -78,7 +80,9 @@ function buildPage(container) {
     }, label);
     // "+ Add recipe" leads the row (editors), before the To try chip.
     const addChip = canEdit() && el('a', { class: 'chip chip-add', href: '#/recipes/new' }, t('list.add'));
-    render(chips, addChip, toTryChip, ...(cats.length > 1 ? [chip(t('list.all'), ''), ...cats.map((c) => chip(termLabel(c, currentLang()), c))] : []));
+    render(topRow, addChip, toTryChip);
+    topRow.hidden = !addChip && !toTryChip;
+    render(chips, ...(cats.length > 1 ? [chip(t('list.all'), ''), ...cats.map((c) => chip(termLabel(c, currentLang()), c))] : []));
   }
 
   function drawResults() {
@@ -114,7 +118,7 @@ function buildPage(container) {
   render(container,
     el('div', { class: 'page-actions' },
       el('a', { class: 'btn btn-quiet', href: '#/cook' }, t('list.cook')),
-      el('a', { class: 'btn btn-quiet', href: '#/plan' }, t('list.plan')),
+      el('a', { class: 'btn btn-quiet plan-link', href: '#/plan' }, t('list.plan')),
       status
     ),
     controls,

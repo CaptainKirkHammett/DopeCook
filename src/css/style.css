@@ -820,3 +820,9 @@ a.dish-name { color: var(--neon-blue); }
 .dish-actions .idea-search { margin-left: auto; }
 .dish-name.dish-native { font-family: 'Barrio', cursive; font-size: 1.35rem; font-weight: 400; line-height: 1.15; letter-spacing: 0.02em; }
 .chip.chip-add { background: var(--neon-green); color: #000; text-decoration: none; font-weight: 700; flex: none; display: inline-flex; align-items: center; }
+/* front page: Ruokalista and the To try chip sit at the right edge */
+.page-actions .plan-link { margin-left: auto; }
+.chips-top { display: flex; align-items: center; gap: 0.5rem; padding: 0.15rem 0.1rem 0.35rem; }
+.chips-top .chip-to-try { margin-left: auto; }
+.chips:empty { display: none; }
+.page-actions > span:empty { display: none; }

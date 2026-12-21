@@ -216,7 +216,7 @@ test('frontend pages render and talk to the API correctly', async (t) => {
     const titles = () => $$('.recipe-card h3').map((h) => h.textContent);
     assert.deepEqual(titles(), ['Salmon soup', 'Pancakes', 'Pea soup']);
     assert.deepEqual($$('button.chip').map((b) => b.textContent), ['All', 'Soup', 'Breakfast']);
-    assert.equal($('.chips').firstElementChild.getAttribute('href'), '#/recipes/new', '+ Add recipe leads the chip row');
+    assert.equal($('.chips-top').firstElementChild.getAttribute('href'), '#/recipes/new', '+ Add recipe on the row above the categories');
 
     const search = $('#recipe-search');
     search.focus();
