@@ -388,6 +388,13 @@ function buildForm(container, { id, state, onDirty }) {
     triedField(state, onDirty),
     el('h3', {}, t('edit.photos')),
     photoField(state, onDirty),
+    el('h3', {}, t('edit.links')),
+    el('p', { class: 'muted small' }, t('edit.linksHint')),
+    linksBox,
+    el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => {
+      state.links.push({ url: '', title: '' }); renderLinks(); onDirty();
+      linksBox.querySelector('.link-row:last-child .link-url')?.focus();
+    } }, t('edit.addLink')),
     el('h3', {}, t('edit.ingredients')),
     el('p', { class: 'muted small' }, t('edit.ingredientsHint')),
     ingredientsBox,
@@ -399,13 +406,6 @@ function buildForm(container, { id, state, onDirty }) {
     el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => {
       state.steps.push(''); renderSteps(); onDirty();
     } }, t('edit.addStep')),
-    el('h3', {}, t('edit.links')),
-    el('p', { class: 'muted small' }, t('edit.linksHint')),
-    linksBox,
-    el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => {
-      state.links.push({ url: '', title: '' }); renderLinks(); onDirty();
-      linksBox.querySelector('.link-row:last-child .link-url')?.focus();
-    } }, t('edit.addLink')),
     message,
     saveButton,
     el('datalist', { id: 'units' }, unitChoices().map((u) => el('option', { value: u }))),
