@@ -222,9 +222,12 @@ function field(id, label, input) {
 }
 
 function buildForm(container, { id, state, onDirty }) {
+  let aiFillButton = null;
   // "Fill with AI" (new recipes only): the AI writes the dish's authentic recipe from its name.
   function aiFillBox() {
-    const button = el('button', { type: 'button', class: 'btn btn-quiet ai-fill' }, t('edit.aiFill'));
+    // greyed out until the recipe has a name (see the title listener after render)
+    const button = el('button', { type: 'button', class: 'btn btn-quiet ai-fill', disabled: !state.title.trim() }, t('edit.aiFill'));
+    aiFillButton = button;
     const note = el('p', { class: 'muted small', 'aria-live': 'polite' }, t('edit.aiFillHint'));
     button.addEventListener('click', async () => {
       const dish = state.title.trim();
@@ -263,7 +266,7 @@ function buildForm(container, { id, state, onDirty }) {
         toast(t('edit.aiFilled'));
       } catch (err) {
         if (err.status === 401) return;
-        button.disabled = false;
+        button.disabled = !state.title.trim();
         button.textContent = t('edit.aiFill');
         note.textContent = err.message;
       }
@@ -425,7 +428,7 @@ function buildForm(container, { id, state, onDirty }) {
   } },
     el('p', { class: 'back' }, el('a', { href: isNew ? '#/' : `#/recipes/${id}` }, t('nav.cancel'))),
     el('h2', {}, isNew ? t('edit.new') : t('edit.edit')),
-    field('f-title', t('edit.title'), textInput('title', { required: true, maxlength: 200 })),
+    field('f-title', t('edit.title'), textInput('title', { required: true, maxlength: 200, placeholder: t('edit.titlePlaceholder') })),
     isNew && isAiEnabled() && canEdit() && aiFillBox(),
     field('f-description', t('edit.description'), description),
     el('div', { class: 'field-row' },
@@ -469,6 +472,13 @@ function buildForm(container, { id, state, onDirty }) {
   renderSteps();
   renderLinks();
   render(container, form);
+  // "Fill with AI" can only be used once the recipe has a name.
+  if (aiFillButton) {
+    const titleField = form.querySelector('#f-title');
+    titleField?.addEventListener('input', () => {
+      if (aiFillButton.textContent === t('edit.aiFill')) aiFillButton.disabled = !titleField.value.trim();
+    });
+  }
 }
 
 /** Fills a new recipe form from a saved idea (e.g. from "What can we cook?"), once. */

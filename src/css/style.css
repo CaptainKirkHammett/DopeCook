@@ -792,3 +792,4 @@ input[type="search"]::-webkit-search-cancel-button { filter: invert(1); }
 .ai-fill-box { display: flex; flex-direction: column; gap: 0.3rem; margin: -0.3rem 0 0.4rem; }
 .ai-fill-box .ai-fill { align-self: flex-start; }
 .ai-fill-box p { margin: 0; }
+.ai-fill:disabled { filter: grayscale(1); opacity: 0.4; cursor: not-allowed; }

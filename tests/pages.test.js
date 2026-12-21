@@ -804,9 +804,15 @@ test('frontend pages render and talk to the API correctly', async (t) => {
     await tick();
     const fill = $('.ai-fill');
     assert.ok(fill, 'button shown for new recipes when AI is on');
-    fill.click();
-    assert.match($('.ai-fill-box').textContent, /Type the dish name first/);
+    assert.equal(fill.disabled, true, 'greyed out without a name');
+    assert.equal($('#f-title').getAttribute('placeholder'), 'Start by typing the name');
 
+    $('#f-title').value = 'Shakshuka';
+    $('#f-title').dispatchEvent(new dom.window.Event('input'));
+    assert.equal($('.ai-fill').disabled, false, 'usable once there is a name');
+    $('#f-title').value = '   ';
+    $('#f-title').dispatchEvent(new dom.window.Event('input'));
+    assert.equal($('.ai-fill').disabled, true, 'spaces only: still greyed out');
     $('#f-title').value = 'Shakshuka';
     $('#f-title').dispatchEvent(new dom.window.Event('input'));
     responses['POST /api/ai-recipe'] = [200, { remainingToday: 28, recipe: {
