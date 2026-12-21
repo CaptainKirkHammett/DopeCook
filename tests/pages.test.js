@@ -366,10 +366,15 @@ test('frontend pages render and talk to the API correctly', async (t) => {
     await tick();
     const ask = $('.ai-section button');
     assert.match(ask.textContent, /Ask AI/);
+    const wish = $('#ai-theme');
+    assert.ok(wish && $('label[for="ai-theme"]'), 'optional wish field with a label');
+    wish.value = ' Christmas ';
     ask.click();
     await tick(30);
     const sent = calls.filter((c) => c.url === '/api/suggest').pop();
     assert.deepEqual(sent.body.have, ['Eggs', 'butter']);
+    assert.equal(sent.body.theme, 'Christmas', 'the wish goes with the question');
+    assert.equal(JSON.parse(dom.window.localStorage.getItem('dc:pref:aiTheme')), 'Christmas', 'remembered');
     assert.equal($('#own-recipes').hidden, true, 'saved recipes fold away when AI is asked');
     const toggle = $('.own-toggle');
     assert.equal(toggle.hidden, false);
@@ -409,6 +414,7 @@ test('frontend pages render and talk to the API correctly', async (t) => {
     assert.equal(moreSent.body.more, true);
     assert.deepEqual(moreSent.body.exclude, ['Dan Chao Fan']);
     assert.deepEqual(moreSent.body.have, ['Eggs', 'butter'], 'same question as the first time');
+    assert.equal(moreSent.body.theme, 'Christmas', 'load more keeps the wish');
     assert.equal($$('.idea').length, 21);
     assert.equal($('.idea'), firstCard, 'earlier cards are kept, not redrawn');
     assert.match($('.ai-results').textContent, /27 AI uses left today on this device/);

@@ -772,3 +772,5 @@ input[type="search"]::-webkit-search-cancel-button { filter: invert(1); }
 /* Up to 100 AI idea cards: skip drawing cards that are off-screen. */
 .idea-list > .idea { content-visibility: auto; contain-intrinsic-size: auto 520px; }
 .ai-more { display: flex; flex-direction: column; align-items: center; gap: 0.4rem; margin: 1rem 0 0.5rem; }
+.ai-section .ai-theme { display: block; margin: 0 0 0.3rem; font-weight: 700; }
+.ai-section .ai-theme-input { display: block; width: 100%; margin-bottom: 0.7rem; }

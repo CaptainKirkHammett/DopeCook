@@ -176,6 +176,12 @@ function ideaCard(idea) {
 function aiSection(getHave, getIgnoreBasics, recipes, onAsk = () => {}) {
   const box = el('div', { class: 'ai-results', 'aria-live': 'polite' });
   const button = el('button', { type: 'button', class: 'btn btn-primary' }, t('cook.askAi'));
+  // Optional wish that steers the ideas: "joulu", "grilli", "vegaaninen, grilli"…
+  const themeInput = el('input', {
+    type: 'text', id: 'ai-theme', class: 'ai-theme-input', maxlength: '80', autocomplete: 'off',
+    placeholder: t('cook.themePlaceholder'), value: getPref('aiTheme', '') || ''
+  });
+  themeInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); button.click(); } });
   const titleOf = (id) => recipes().find((r) => r.RecipeId === id)?.Title;
 
   // The current answer: new batches are appended to `ideaList`, with "load more" below it.
@@ -233,7 +239,9 @@ function aiSection(getHave, getIgnoreBasics, recipes, onAsk = () => {}) {
     button.disabled = true;
     onAsk(); // folds the saved-recipe matches away so the AI answer is easy to find
     render(box, el('p', { class: 'muted' }, t('cook.thinking')));
-    request = { have, ignoreBasics: getIgnoreBasics() };
+    const theme = themeInput.value.trim();
+    setPref('aiTheme', theme); // remembered for next time
+    request = { have, ignoreBasics: getIgnoreBasics(), theme };
     shown = [];
     try {
       const res = await ask(false);
@@ -262,6 +270,8 @@ function aiSection(getHave, getIgnoreBasics, recipes, onAsk = () => {}) {
   });
 
   return el('section', { class: 'ai-section' },
+    el('label', { class: 'ai-theme', for: 'ai-theme' }, t('cook.themeLabel')),
+    themeInput,
     button,
     box
   );

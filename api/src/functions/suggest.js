@@ -82,7 +82,10 @@ app.http('aiSuggest', {
       const more = body?.more === true; // "load 20 more": no family matches, skip dishes already shown
       const exclude = (Array.isArray(body?.exclude) ? body.exclude : [])
         .map((x) => String(x).trim().slice(0, 80)).filter(Boolean).slice(0, MAX_IDEAS_TOTAL);
-      const options = { ignoreBasics: body?.ignoreBasics !== false, lang: body?.lang === 'fi' ? 'fi' : 'en', exclude };
+      const options = {
+        ignoreBasics: body?.ignoreBasics !== false, lang: body?.lang === 'fi' ? 'fi' : 'en', exclude,
+        theme: typeof body?.theme === 'string' ? body.theme : '' // optional wish, e.g. "joulu" or "vegan, barbecue"
+      };
 
       const settled = await Promise.allSettled(CUISINE_GROUPS.slice(0, calls).map(async (cuisines, k) => {
         const messages = buildMessages(have, recipes, { ...options, cuisines, includeFamily: !more && k === 0 });
