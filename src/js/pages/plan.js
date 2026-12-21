@@ -1,0 +1,300 @@
+// #/plan — "Ruokalista": a shared set of main dishes for the family, plus its shopping list.
+// No days: the family cooks the dishes in any order (eating out and leftovers are fine).
+//   * everyone sees the current set, ticks are shown; the shopping list can be copied to Keep
+//   * editors (with AI on) plan a new set: ~2/3 own recipes + new dishes that share ingredients,
+//     lock / swap dishes until it looks right, then accept it for the whole family
+import { api } from '../api.js';
+import { el, render } from '../dom.js';
+import { readCache, writeCache, keys, getPref, setPref } from '../cache.js';
+import { copyLines } from '../clipboard.js';
+import { toast } from '../toast.js';
+import { canEdit, isAiEnabled } from '../session.js';
+import { normalize } from '../search.js';
+import { t, currentLang, displayUnit, localDate, localNumber } from '../i18n.js';
+import { ingredientLabel, ingredientAliases } from '../names.js';
+import { ingredientList, splitTyped } from '../matching.js';
+import { buildShoppingList, shoppingLines, SECTION_ORDER } from '../shopping.js';
+
+const PLAN_CACHE = 'recipes:plan'; // starts with "recipe": cleared on logout like the other copies
+const DRAFT_PREF = 'planDraft';
+
+/** A dish's shown name: own recipe title, or the new dish's authentic name. */
+const dishName = (d) => d.idea?.nativeName || d.idea?.title || d.title || '';
+
+/** Ingredients of a set for the shopping list: own recipes from their saved details, new dishes by name. */
+async function shoppingDishes(items, recipesById) {
+  const out = [];
+  for (const d of items) {
+    if (d.recipeId) {
+      let detail = readCache(keys.recipe(d.recipeId));
+      if (!detail) {
+        try {
+          detail = (await api(`recipes/${d.recipeId}`, { quiet: true })).recipe;
+          writeCache(keys.recipe(d.recipeId), detail);
+        } catch { detail = null; }
+      }
+      if (detail) {
+        out.push({
+          servings: Number(detail.BaseServings) || 4,
+          ingredients: detail.ingredients.map((i) => ({
+            key: i.CatalogId ?? normalize(i.Name), name: ingredientLabel(i), names: ingredientAliases(i),
+            quantity: i.Quantity, unit: i.Unit, scales: i.Scales
+          }))
+        });
+      } else {
+        const r = recipesById.get(d.recipeId);
+        if (r) out.push({ servings: 1, ingredients: ingredientList(r).map((name) => ({ name, quantity: null })) });
+      }
+    } else if (d.idea) {
+      out.push({ servings: 1, ingredients: (d.idea.ingredients || []).map((name) => ({ name, quantity: null })) });
+    }
+  }
+  return out;
+}
+
+/** Shopping list block: grouped by store section, with a "copy to Google Keep" button. */
+function shoppingBlock(rows) {
+  const lines = shoppingLines(rows);
+  const copy = el('button', { type: 'button', class: 'btn btn-primary' }, t('plan.copyList', { n: lines.length }));
+  const fallback = el('div');
+  copy.addEventListener('click', async () => {
+    const ok = await copyLines(lines);
+    toast(ok ? t('cook.copied', { n: lines.length }) : t('cook.copyFailed'), { timeoutMs: 9000 });
+    if (!ok) render(fallback, el('pre', { class: 'copy-fallback' }, lines.join('\n')));
+  });
+  const sections = SECTION_ORDER.map((key) => {
+    const inSection = rows.filter((r) => r.section === key);
+    return inSection.length > 0 && el('div', { class: 'shop-section' },
+      el('h4', {}, t(`plan.section.${key}`)),
+      el('ul', { class: 'shop-list' }, inSection.map((r) => el('li', {},
+        el('span', {}, r.name), r.amount && el('span', { class: 'muted' }, ` ${r.amount}`)))));
+  });
+  return el('div', { class: 'shopping' },
+    lines.length ? copy : el('p', { class: 'muted' }, t('plan.nothingToBuy')),
+    fallback,
+    el('p', { class: 'muted small' }, t('plan.listHint')),
+    ...sections);
+}
+
+/** One dish card (current set or draft). */
+function dishCard(d, { draft = false, onLock, onSwap, onCooked, busy = false } = {}) {
+  const own = Boolean(d.recipeId);
+  const name = dishName(d);
+  return el('li', { class: `dish-card${d.cooked ? ' cooked' : ''}${d.locked ? ' locked' : ''}` },
+    el('div', { class: 'dish-head' },
+      own
+        ? el('a', { class: 'dish-name', href: `#/recipes/${d.recipeId}` }, name)
+        : el('span', { class: 'dish-name' }, name),
+      el('span', { class: `dish-kind ${own ? 'own' : 'new'}` }, own ? t('plan.own') : t('plan.new'))),
+    !own && d.idea?.nativeName && d.idea.title && normalize(d.idea.title) !== normalize(d.idea.nativeName)
+      && el('p', { class: 'dish-sub' }, d.idea.title),
+    !own && d.idea?.description && el('p', { class: 'small' }, d.idea.description),
+    d.shares?.length > 0 && el('p', { class: 'small dish-shares' }, el('span', { class: 'muted' }, t('plan.shares')), d.shares.join(', ')),
+    draft && el('div', { class: 'dish-actions' },
+      el('button', { type: 'button', class: `btn btn-quiet btn-compact${d.locked ? ' on' : ''}`, 'aria-pressed': String(Boolean(d.locked)), onclick: onLock },
+        d.locked ? t('plan.locked') : t('plan.lock')),
+      el('button', { type: 'button', class: 'btn btn-quiet btn-compact', disabled: busy || d.locked, onclick: onSwap }, t('plan.swap'))),
+    !draft && el('label', { class: 'dish-cooked' },
+      el('input', { type: 'checkbox', checked: Boolean(d.cooked), disabled: !canEdit(), onchange: (e) => onCooked?.(e.target.checked) }),
+      el('span', { class: 'small' }, t('plan.cooked'))),
+    !draft && !own && canEdit() && el('button', { type: 'button', class: 'btn btn-quiet btn-compact', onclick: () => {
+      try {
+        sessionStorage.setItem('dc:draft', JSON.stringify({
+          title: d.idea?.nativeName || d.title, description: d.idea?.description || '', ingredients: (d.idea?.ingredients || []).map((n) => ({ name: n }))
+        }));
+      } catch { /* the form just opens empty */ }
+      location.hash = '#/recipes/new';
+    } }, t('plan.saveAsRecipe')));
+}
+
+export async function planPage({ container, isActive }) {
+  let recipes = readCache(keys.list) || [];
+  let current = readCache(PLAN_CACHE);
+  const recipesById = () => new Map(recipes.map((r) => [r.RecipeId, r]));
+
+  const currentBox = el('section', { class: 'card stack plan-current' });
+  const plannerBox = el('section', { class: 'card stack plan-planner' });
+
+  // ---- current set (shared) ----
+  async function drawCurrent() {
+    if (!current) {
+      render(currentBox, el('h2', {}, t('plan.title')), el('p', { class: 'muted' }, t('plan.noPlan')));
+      return;
+    }
+    const items = current.items || [];
+    const left = items.filter((d) => !d.cooked).length;
+    const listBox = el('div', {}, el('p', { class: 'muted small' }, t('common.loading')));
+    render(currentBox,
+      el('h2', {}, t('plan.title')),
+      el('p', { class: 'muted small' }, t('plan.summary', {
+        n: items.length, left, servings: localNumber(current.servings), date: localDate(current.acceptedAt)
+      }), current.wish ? ` · ${current.wish}` : ''),
+      el('ul', { class: 'dish-list' }, items.map((d) => dishCard(d, {
+        onCooked: async (cooked) => {
+          d.cooked = cooked;
+          writeCache(PLAN_CACHE, current);
+          try { await api(`meal-plan/items/${d.id}`, { method: 'PUT', body: { cooked } }); } catch (err) {
+            if (err.status !== 401) toast(err.message);
+          }
+          drawCurrent();
+        }
+      }))),
+      el('h3', {}, t('plan.shoppingList')),
+      listBox);
+    const have = Array.isArray(getPref('pantry')) ? getPref('pantry') : [];
+    const rows = buildShoppingList(await shoppingDishes(items.filter((d) => !d.cooked), recipesById()), { servings: current.servings, have, unitLabel: displayUnit });
+    if (isActive()) render(listBox, shoppingBlock(rows));
+  }
+
+  // ---- planner (editors, AI on) ----
+  const savedDraft = getPref(DRAFT_PREF);
+  let draft = savedDraft && Array.isArray(savedDraft.dishes) ? savedDraft : null;
+  let busy = false;
+  const countInput = el('input', { type: 'text', id: 'plan-count', inputmode: 'numeric', value: String(draft?.count ?? getPref('planCount') ?? 5) });
+  const servingsInput = el('input', { type: 'text', id: 'plan-servings', inputmode: 'decimal', value: String(draft?.servings ?? getPref('planServings') ?? 8) });
+  const haveInput = el('input', { type: 'text', id: 'plan-have', autocomplete: 'off',
+    value: (Array.isArray(getPref('pantry')) ? getPref('pantry') : []).join(', '), placeholder: t('plan.havePlaceholder') });
+  const wishInput = el('input', { type: 'text', id: 'plan-wish', maxlength: '80', autocomplete: 'off',
+    value: draft?.wish ?? getPref('planWish') ?? '', placeholder: t('plan.wishPlaceholder') });
+  const status = el('p', { class: 'muted small', 'aria-live': 'polite' });
+  const draftBox = el('div');
+
+  const saveDraft = () => setPref(DRAFT_PREF, draft);
+  const compactRecipes = () => recipes.map((r) => ({ id: r.RecipeId, title: r.Title, ingredients: ingredientList(r) }));
+  const settings = () => {
+    const count = Math.max(2, Math.min(12, Number.parseInt(countInput.value, 10) || 5));
+    const servings = Number(String(servingsInput.value).replace(',', '.')) > 0 ? Number(String(servingsInput.value).replace(',', '.')) : 8;
+    setPref('planCount', count);
+    setPref('planServings', servings);
+    setPref('planWish', wishInput.value.trim());
+    const have = splitTyped(haveInput.value);
+    setPref('pantry', have);
+    return { count, servings, wish: wishInput.value.trim(), have };
+  };
+  const asLocked = (d) => (d.recipeId ? { recipeId: d.recipeId, title: d.title } : { title: d.idea.title, ingredients: d.idea.ingredients });
+  const fromAnswer = (x) => (x.recipeId
+    ? { recipeId: x.recipeId, title: recipesById().get(x.recipeId)?.Title || '', shares: x.shares }
+    : { idea: x.idea, title: x.idea.title, shares: x.shares });
+
+  async function ask({ keep, avoid, count }) {
+    const s = settings();
+    const res = await api('plan-suggest', { method: 'POST', body: {
+      count: count ?? s.count, servings: s.servings, wish: s.wish, have: s.have, lang: currentLang(),
+      recipes: compactRecipes(), locked: keep.map(asLocked), avoid: avoid.map((d) => ({ recipeId: d.recipeId, title: dishName(d) }))
+    } });
+    if (typeof res.remainingToday === 'number') status.textContent = t('cook.remaining', { n: res.remainingToday });
+    return res.dishes.map(fromAnswer);
+  }
+
+  async function run(fn) {
+    if (busy) return;
+    busy = true;
+    drawDraft();
+    status.textContent = t('plan.thinking');
+    try { await fn(); } catch (err) {
+      if (err.status === 401) return;
+      status.textContent = err.message;
+    } finally {
+      busy = false;
+      saveDraft();
+      if (isActive()) drawDraft();
+    }
+  }
+
+  // New set, or a new go for everything that isn't locked.
+  const plan = () => run(async () => {
+    const s = settings();
+    const keep = draft ? draft.dishes.filter((d) => d.locked) : [];
+    const avoid = draft ? draft.dishes.filter((d) => !d.locked) : [];
+    const fresh = await ask({ keep, avoid, count: s.count });
+    draft = { count: s.count, servings: s.servings, wish: s.wish, dishes: [...keep, ...fresh].slice(0, s.count), avoid: [] };
+  });
+
+  // Swap one dish: everything else stays; the swapped-out dish isn't suggested again.
+  const swap = (index) => run(async () => {
+    const old = draft.dishes[index];
+    const keep = draft.dishes.filter((_, i) => i !== index);
+    draft.avoid = [...(draft.avoid || []), { recipeId: old.recipeId, title: dishName(old) }].slice(-20);
+    const [replacement] = await ask({ keep, avoid: draft.avoid, count: draft.dishes.length });
+    if (replacement) draft.dishes[index] = replacement;
+    else status.textContent = t('plan.noSwap');
+  });
+
+  async function accept() {
+    if (!draft?.dishes.length || busy) return;
+    busy = true;
+    try {
+      const body = {
+        servings: draft.servings, wish: draft.wish,
+        items: draft.dishes.map((d) => ({ recipeId: d.recipeId || null, title: d.recipeId ? d.title : dishName(d), idea: d.idea || null, shares: d.shares || [] }))
+      };
+      await api('meal-plan', { method: 'POST', body });
+      draft = null;
+      setPref(DRAFT_PREF, null);
+      toast(t('plan.accepted'));
+      await loadCurrent();
+    } catch (err) {
+      if (err.status !== 401) toast(err.message);
+    } finally {
+      busy = false;
+      if (isActive()) drawDraft();
+    }
+  }
+
+  function drawDraft() {
+    if (!draft) { render(draftBox); return; }
+    const lockedCount = draft.dishes.filter((d) => d.locked).length;
+    render(draftBox,
+      el('h3', {}, t('plan.draftTitle', { n: draft.dishes.length })),
+      el('p', { class: 'muted small' }, t('plan.draftHint')),
+      el('ul', { class: 'dish-list' }, draft.dishes.map((d, i) => dishCard(d, {
+        draft: true, busy,
+        onLock: () => { d.locked = !d.locked; saveDraft(); drawDraft(); },
+        onSwap: () => swap(i)
+      }))),
+      el('div', { class: 'page-actions' },
+        el('button', { type: 'button', class: 'btn btn-primary', disabled: busy, onclick: accept }, t('plan.accept')),
+        el('button', { type: 'button', class: 'btn btn-quiet', disabled: busy || lockedCount === draft.dishes.length, onclick: plan },
+          lockedCount ? t('plan.redoUnlocked') : t('plan.redo')),
+        el('button', { type: 'button', class: 'btn btn-quiet', disabled: busy, onclick: () => { draft = null; setPref(DRAFT_PREF, null); drawDraft(); } }, t('plan.discard'))));
+  }
+
+  function drawPlanner() {
+    if (!(canEdit() && isAiEnabled())) { render(plannerBox); plannerBox.hidden = true; return; }
+    const field = (input, label) => el('div', { class: 'field' }, el('label', { for: input.id }, label), input);
+    render(plannerBox,
+      el('h2', {}, t('plan.newTitle'), el('span', { class: 'ai-stamp inline', title: t('list.aiStampTitle') }, t('list.aiStamp'))),
+      el('p', { class: 'muted small' }, t('plan.newHint')),
+      el('div', { class: 'field-row' }, field(countInput, t('plan.count')), field(servingsInput, t('plan.servings'))),
+      field(haveInput, t('plan.have')),
+      field(wishInput, t('cook.themeLabel')),
+      el('button', { type: 'button', class: 'btn btn-primary', onclick: plan }, t('plan.make')),
+      status,
+      draftBox);
+    drawDraft();
+  }
+
+  async function loadCurrent() {
+    try {
+      const res = await api('meal-plan', { quiet: Boolean(current) });
+      current = res.plan;
+      writeCache(PLAN_CACHE, current);
+    } catch (err) {
+      if (err.status === 401) return;
+      if (!current) render(currentBox, el('h2', {}, t('plan.title')), el('p', { class: 'status error' }, err.message));
+    }
+    if (isActive()) drawCurrent();
+  }
+
+  render(container,
+    el('p', { class: 'back' }, el('a', { href: '#/' }, t('nav.allRecipes'))),
+    currentBox,
+    plannerBox);
+  drawCurrent();
+  drawPlanner();
+  // Fresh copies in the background: the current plan, and the recipe list the planner chooses from.
+  loadCurrent();
+  api('recipes', { quiet: true }).then((res) => {
+    if (Array.isArray(res?.recipes)) { recipes = res.recipes; writeCache(keys.list, recipes); }
+  }).catch(() => {});
+}

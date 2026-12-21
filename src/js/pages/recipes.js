@@ -113,6 +113,8 @@ function buildPage(container) {
       el('a', { class: `btn btn-quiet${isAiEnabled() ? ' has-ai-stamp' : ''}`, href: '#/cook' }, t('list.cook'),
         // a stamp in the corner so it's obvious the page uses AI (when Ask AI is switched on)
         isAiEnabled() && el('span', { class: 'ai-stamp', title: t('list.aiStampTitle') }, t('list.aiStamp'))),
+      el('a', { class: `btn btn-quiet${isAiEnabled() ? ' has-ai-stamp' : ''}`, href: '#/plan' }, t('list.plan'),
+        isAiEnabled() && canEdit() && el('span', { class: 'ai-stamp', title: t('list.aiStampTitle') }, t('list.aiStamp'))),
       status
     ),
     controls,

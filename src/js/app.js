@@ -7,6 +7,7 @@
 //   #/deleted               recently deleted recipes (restore)
 //   #/cook                  what can we cook? (ingredient matching + optional AI)
 //   #/ingredients           shared Finnish/English ingredient catalog (editors)
+//   #/plan                  Ruokalista: the family's shared set of dishes + shopping list
 import { api } from './api.js';
 import { el, render } from './dom.js';
 import { clearRecipeCache, preloadIngredients } from './cache.js';
@@ -14,6 +15,7 @@ import { releaseScreen } from './wakelock.js';
 import { closeLightbox } from './lightbox.js';
 import { canEdit, setRole, onRoleChange, setAiEnabled } from './session.js';
 import { cookPage } from './pages/cook.js';
+import { planPage } from './pages/plan.js';
 import { t, currentLang, setLang, onLangChange } from './i18n.js';
 import { registerServiceWorker, clearPhotoCache } from './pwa.js';
 import { loginPage } from './pages/login.js';
@@ -63,6 +65,7 @@ async function route() {
   if (hash === '#/login') return loginPage(container);
   if (hash === '#/' || hash === '#') return recipesPage(ctx);
   if (hash === '#/cook') return cookPage(ctx);
+  if (hash === '#/plan') return planPage(ctx);
   // Viewers can't add, edit or restore: send them to the read-only equivalent.
   if (!canEdit() && (hash === '#/recipes/new' || hash === '#/deleted' || hash === '#/ingredients')) { location.replace('#/'); return; }
   if (hash === '#/recipes/new') return editPage({ ...ctx, id: null });

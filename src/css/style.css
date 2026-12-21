@@ -793,3 +793,25 @@ input[type="search"]::-webkit-search-cancel-button { filter: invert(1); }
 .ai-fill-box .ai-fill { align-self: flex-start; }
 .ai-fill-box p { margin: 0; }
 .ai-fill:disabled { filter: grayscale(1); opacity: 0.4; cursor: not-allowed; }
+/* Ruokalista (#/plan) */
+.dish-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.7rem; }
+.dish-card { border: 2px solid rgba(0, 240, 255, 0.45); border-radius: 14px; padding: 0.7rem 0.9rem; background: rgba(10, 0, 25, 0.45); display: grid; gap: 0.35rem; min-width: 0; }
+.dish-card.locked { border-color: var(--neon-yellow); }
+.dish-card.cooked { opacity: 0.55; }
+.dish-card.cooked .dish-name { text-decoration: line-through; }
+.dish-head { display: flex; align-items: baseline; justify-content: space-between; gap: 0.6rem; }
+.dish-name { font-weight: 700; font-size: 1.05rem; color: inherit; overflow-wrap: anywhere; }
+a.dish-name { color: var(--neon-blue); }
+.dish-kind { flex: none; font-family: 'Space Mono', monospace; font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.06em; padding: 0.05rem 0.4rem; border-radius: 6px; border: 1px solid currentColor; }
+.dish-kind.own { color: var(--neon-green); }
+.dish-kind.new { color: var(--neon-pink); }
+.dish-sub { margin: -0.2rem 0 0; font-size: 0.85rem; opacity: 0.8; }
+.dish-card p { margin: 0; }
+.dish-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+.dish-actions .on { background: var(--neon-yellow); color: #000; }
+.dish-cooked { display: flex; align-items: center; gap: 0.45rem; cursor: pointer; }
+.shop-section h4 { margin: 0.8rem 0 0.2rem; font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--neon-blue); }
+.shop-list { margin: 0; padding-left: 1.1rem; }
+.shop-list li { margin: 0.15rem 0; }
+.ai-stamp.inline { position: static; display: inline-block; margin-left: 0.4rem; vertical-align: middle; transform: rotate(6deg); font-size: 0.65rem; }
+.plan-planner .dish-list + .page-actions { margin-top: 1rem; }

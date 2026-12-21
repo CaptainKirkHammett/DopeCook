@@ -841,6 +841,72 @@ test('frontend pages render and talk to the API correctly', async (t) => {
     assert.equal($('.ai-fill'), null);
   });
 
+  await t.test('meal plan: plan, lock, swap, accept; shared plan with shopping list', async () => {
+    const { setAiEnabled } = await import('../src/js/session.js');
+    setAiEnabled(true);
+    dom.window.localStorage.removeItem('dc:pref:planDraft');
+    responses['GET /api/meal-plan'] = [200, { plan: null }];
+    await go(dom, '#/');
+    assert.ok($$('a').some((a) => a.getAttribute('href') === '#/plan' && /Meal plan/.test(a.textContent)), 'front-page button');
+    await go(dom, '#/plan');
+    await tick();
+    assert.match($('.plan-current').textContent, /No meal plan yet/);
+
+    const idea = { title: 'Dal tadka', nativeName: 'Dal tadka', cuisine: 'Indian', description: 'Spiced lentils.', ingredients: ['red lentils', 'cumin', 'onion'] };
+    responses['POST /api/plan-suggest'] = [200, { remainingToday: 29, dishes: [
+      { recipeId: 7, shares: ['onion'] }, { idea, shares: ['onion'] }
+    ] }];
+    $('#plan-count').value = '2';
+    $('#plan-servings').value = '4';
+    $('.plan-planner .btn-primary').click();
+    await tick(50);
+    let sent = calls.filter((c) => c.url === '/api/plan-suggest').pop();
+    assert.equal(sent.body.count, 2);
+    assert.equal(sent.body.servings, 4);
+    assert.deepEqual(sent.body.recipes[0].id, 7, 'own recipe list sent from the phone');
+    let cards = $$('.plan-planner .dish-card');
+    assert.equal(cards.length, 2);
+    assert.match(cards[0].textContent, /Salmon soup.*Our recipe/);
+    assert.match(cards[1].textContent, /Dal tadka.*New.*Shares: onion/);
+
+    // lock the first, swap the second
+    cards[0].querySelector('.dish-actions button').click();
+    assert.match($$('.plan-planner .dish-card')[0].textContent, /Locked/);
+    const idea2 = { ...idea, title: 'Chana masala', nativeName: 'Chana masala' };
+    responses['POST /api/plan-suggest'] = [200, { remainingToday: 28, dishes: [{ idea: idea2, shares: [] }] }];
+    $$('.plan-planner .dish-card')[1].querySelectorAll('.dish-actions button')[1].click();
+    await tick(50);
+    sent = calls.filter((c) => c.url === '/api/plan-suggest').pop();
+    assert.deepEqual(sent.body.locked, [{ recipeId: 7, title: 'Salmon soup' }], 'the other dish is kept');
+    assert.deepEqual(sent.body.avoid.map((a) => a.title), ['Dal tadka'], 'swapped dish not suggested again');
+    assert.match($$('.plan-planner .dish-card')[1].textContent, /Chana masala/);
+
+    // accept → shared plan
+    responses['POST /api/meal-plan'] = [201, { planId: 1 }];
+    responses['GET /api/meal-plan'] = [200, { plan: { id: 1, servings: 4, wish: '', acceptedAt: '2026-12-22T10:00:00Z', items: [
+      { id: 11, recipeId: 7, title: 'Salmon soup', idea: null, shares: ['onion'], cooked: false },
+      { id: 12, recipeId: null, title: 'Chana masala', idea: idea2, shares: [], cooked: false }
+    ] } }];
+    $$('.plan-planner .page-actions .btn-primary')[0].click();
+    await tick(80);
+    const saved = calls.filter((c) => c.url === '/api/meal-plan' && c.method === 'POST').pop();
+    assert.deepEqual(saved.body.items.map((i) => [i.recipeId, i.title]), [[7, 'Salmon soup'], [null, 'Chana masala']]);
+    assert.equal($$('.plan-planner .dish-card').length, 0, 'draft gone after accepting');
+    const current = $('.plan-current');
+    assert.match(current.textContent, /2 dishes, 2 still to eat/);
+    // shopping list: salmon soup is for 4 → same amounts; idea ingredients by name
+    assert.match(current.querySelector('.shopping').textContent, /salmon 400 g/);
+    assert.match(current.querySelector('.shopping').textContent, /red lentils/);
+
+    // tick a dish as eaten
+    responses['PUT /api/meal-plan/items/11'] = [200, { ok: true }];
+    current.querySelector('.dish-cooked input').click();
+    await tick();
+    assert.ok(calls.some((c) => c.url === '/api/meal-plan/items/11' && c.body.cooked === true));
+    assert.match($('.plan-current').textContent, /1 still to eat/);
+    setAiEnabled(false);
+  });
+
   await t.test('401 sends you to login and clears the saved recipes', async () => {
     responses['GET /api/recipes'] = [401, { error: 'Not logged in' }];
     dom.window.localStorage.removeItem('dc:recipes:list');
