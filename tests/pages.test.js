@@ -752,6 +752,18 @@ test('frontend pages render and talk to the API correctly', async (t) => {
     assert.equal(calls.filter((c) => c.url === '/api/recipes' && c.method === 'POST').at(-1).body.lang, 'en');
   });
 
+  await t.test('the cook button has an AI stamp when Ask AI is switched on', async () => {
+    const { setAiEnabled } = await import('../src/js/session.js');
+    setAiEnabled(true);
+    await go(dom, '#/');
+    const cookLink = $$('a').find((a) => a.getAttribute('href') === '#/cook');
+    assert.equal(cookLink.querySelector('.ai-stamp')?.textContent, 'AI');
+    setAiEnabled(false);
+    await go(dom, '#/');
+    assert.equal($$('a').find((a) => a.getAttribute('href') === '#/cook').querySelector('.ai-stamp'), null, 'no stamp without AI');
+    setAiEnabled(true);
+  });
+
   await t.test('401 sends you to login and clears the saved recipes', async () => {
     responses['GET /api/recipes'] = [401, { error: 'Not logged in' }];
     dom.window.localStorage.removeItem('dc:recipes:list');

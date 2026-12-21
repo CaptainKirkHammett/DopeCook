@@ -54,6 +54,8 @@ const STRINGS = {
     // list
     'list.add': '+ Lisää resepti',
     'list.cook': 'Mitä voisi kokata?',
+    'list.aiStamp': 'AI',
+    'list.aiStampTitle': 'Tällä sivulla voi käyttää tekoälyä',
     'list.searchPlaceholder': 'Hae reseptejä tai raaka-aineita',
     'list.searchLabel': 'Hae reseptejä',
     'list.filterLabel': 'Suodata kategorian mukaan',
@@ -269,6 +271,8 @@ const STRINGS = {
     'login.unreachable': 'Could not reach the server',
     'list.add': '+ Add recipe',
     'list.cook': 'What can we cook?',
+    'list.aiStamp': 'AI',
+    'list.aiStampTitle': 'This page can use AI',
     'list.searchPlaceholder': 'Search recipes or ingredients',
     'list.searchLabel': 'Search recipes',
     'list.filterLabel': 'Filter by category',
