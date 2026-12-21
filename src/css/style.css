@@ -815,3 +815,7 @@ a.dish-name { color: var(--neon-blue); }
 .shop-list li { margin: 0.15rem 0; }
 .ai-stamp.inline { position: static; display: inline-block; margin-left: 0.4rem; vertical-align: middle; transform: rotate(6deg); font-size: 0.65rem; }
 .plan-planner .dish-list + .page-actions { margin-top: 1rem; }
+.dish-card .idea-figure { margin: 0 0 0.2rem; }
+.dish-actions { align-items: center; }
+.dish-actions .idea-search { margin-left: auto; }
+.dish-name.dish-native { font-family: 'Barrio', cursive; font-size: 1.35rem; font-weight: 400; line-height: 1.15; letter-spacing: 0.02em; }

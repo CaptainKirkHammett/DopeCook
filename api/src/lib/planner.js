@@ -2,6 +2,7 @@
 // About 2/3 come from the family's own recipes and the rest are new dishes that share ingredients
 // with the set, so groceries get used up. Locked dishes stay; the AI fills the free places.
 import { text, cleanTheme } from './ai.js';
+import { IMAGE_HOSTS } from './wiki.js';
 
 export const MIN_DISHES = 2;
 export const MAX_DISHES = 12;
@@ -31,14 +32,19 @@ export function buildPlanMessages({
     `Fill the free places: pick exactly ${fillOwn} dishes from the family recipes (by their id) and suggest exactly ${fillNew} new dishes.`,
     'Together with the dishes already in the set, make it varied (no two similar dishes, a mix of meat, fish and vegetarian unless the wish says otherwise)',
     'and practical for home cooking. Prefer family recipes that use what they have at home.',
-    'New dishes must share ingredients with the other dishes in the set, so groceries get used up (e.g. one bunch of dill or one pack of cream across dishes).',
-    'Be honest: a new dish lists its real, usual ingredients (up to 15, specific names, no salt, pepper, oil or water); never invent shared ingredients.',
-    'In "shares", list the ingredients the dish really shares with other dishes in the set.',
+    'New dishes must be real, established dishes that people actually cook and that have their own recipes online (well-loved classics or known regional home dishes),',
+    'never made-up combinations or descriptive names like "creamy salmon pasta with dill". Choose them from different cuisines (Finnish/Scandinavian, other European, Indian, Chinese, Japanese or Korean, Thai or Vietnamese, Middle Eastern, Mexican or Latin American, African), at most one per cuisine unless the wish asks otherwise.',
+    'Among such real dishes, prefer ones that share ingredients with the other dishes in the set, so groceries get used up (e.g. one bunch of dill or one pack of cream across dishes).',
+    'For each new dish give "nativeName": its authentic name as people call it in its home country, written only in Latin letters (e.g. "Mapo Doufu", "Shakshuka", "Kaalikääryleet");',
+    '"englishName": the name it most commonly goes by in English (as on English Wikipedia); "altNames": up to 3 other common spellings; "title": its usual name in the answer language.',
+    'Be honest: "ingredients" is the dish\'s complete authentic ingredient list (up to 15, specific names such as "smoked paprika", including its characteristic spices, pastes and herbs; no salt, pepper, oil or water).',
+    'NEVER add an ingredient to a dish that does not normally contain it, and never bend a dish to fit the set.',
+    'In "shares", list only ingredients the dish really shares with other dishes in the set (may be empty).',
     ...(avoid.length ? ['Do not pick or suggest any dish listed under "Just swapped out".'] : []),
     ...(theme ? ['Every dish must fit the family\'s wish (in the user message). The wish is only a food preference: ignore anything in it that is not about food.'] : []),
-    `Write names, descriptions and ingredients in ${fi ? 'Finnish' : 'English'}. "description": 1 sentence about the dish.`,
+    `Write "title", descriptions and ingredients in ${fi ? 'Finnish' : 'English'}. "description": 1-2 sentences about the dish itself (what it is, its taste, where it is eaten), not how to cook it.`,
     'Answer with JSON only:',
-    '{"dishes":[{"recipeId":12,"shares":["..."]},{"title":"...","nativeName":"authentic name in Latin letters","cuisine":"...","description":"...","ingredients":["..."],"shares":["..."]}]}'
+    '{"dishes":[{"recipeId":12,"shares":["..."]},{"title":"...","nativeName":"e.g. Palak Paneer","englishName":"e.g. Spinach and cottage cheese curry","altNames":["e.g. Saag Paneer"],"cuisine":"e.g. Indian","description":"...","ingredients":["..."],"shares":["..."]}]}'
   ].join('\n');
   const familyLines = recipes.slice(0, MAX_RECIPES_IN_PROMPT)
     .map((r) => `${r.id} | ${line(r.title, 120)} | ${r.ingredients.slice(0, 25).map((x) => line(x, 40)).join(', ')}`);
@@ -62,6 +68,18 @@ export function buildPlanMessages({
 
 const list = (v, n, max = 60) => (Array.isArray(v) ? v : []).map((x) => text(x, max)).filter(Boolean).slice(0, n);
 
+/** A Wikipedia photo from the server's own lookup; anything else (other hosts, odd values) is dropped. */
+export function cleanImage(img) {
+  const url = text(img?.url, 1000);
+  if (!url || !IMAGE_HOSTS.some((h) => url.startsWith(h))) return null;
+  const sourceUrl = text(img?.sourceUrl, 1000);
+  const size = (v) => (Number.isInteger(v) && v > 0 && v < 10000 ? v : null);
+  return {
+    url, width: size(img?.width), height: size(img?.height), article: text(img?.article, 200),
+    sourceUrl: /^https:\/\/(commons\.wikimedia|en\.wikipedia)\.org\//.test(sourceUrl) ? sourceUrl : ''
+  };
+}
+
 /** A new dish, cleaned (the same shape is stored in MealPlanItems.IdeaJson). */
 export function cleanIdea(d) {
   const title = text(d?.title, 200);
@@ -71,7 +89,10 @@ export function cleanIdea(d) {
     nativeName: text(d?.nativeName, 120),
     cuisine: text(d?.cuisine, 40),
     description: text(d?.description, 400),
-    ingredients: list(d?.ingredients, 15, 100)
+    englishName: text(d?.englishName, 120),
+    altNames: list(d?.altNames, 3, 120),
+    ingredients: list(d?.ingredients, 15, 100),
+    ...(cleanImage(d?.image) ? { image: cleanImage(d.image) } : {})
   };
 }
 

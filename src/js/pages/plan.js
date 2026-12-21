@@ -14,7 +14,7 @@ import { t, currentLang, displayUnit, localDate, localNumber } from '../i18n.js'
 import { ingredientLabel, ingredientAliases } from '../names.js';
 import { ingredientList } from '../matching.js';
 import { chipInput } from '../chips.js';
-import { suggestionNames } from './cook.js';
+import { suggestionNames, ideaPhoto, searchIcon, recipeSearchUrl } from './cook.js';
 import { buildShoppingList, shoppingLines, SECTION_ORDER } from '../shopping.js';
 
 const PLAN_CACHE = 'recipes:plan'; // starts with "recipe": cleared on logout like the other copies
@@ -83,19 +83,24 @@ function dishCard(d, { draft = false, onLock, onSwap, onCooked, busy = false } =
   const own = Boolean(d.recipeId);
   const name = dishName(d);
   return el('li', { class: `dish-card${d.cooked ? ' cooked' : ''}${d.locked ? ' locked' : ''}` },
+    !own && d.idea?.image && ideaPhoto(d.idea),
     el('div', { class: 'dish-head' },
       own
         ? el('a', { class: 'dish-name', href: `#/recipes/${d.recipeId}` }, name)
-        : el('span', { class: 'dish-name' }, name),
+        : el('span', { class: 'dish-name dish-native' }, name),
       el('span', { class: `dish-kind ${own ? 'own' : 'new'}` }, own ? t('plan.own') : t('plan.new'))),
     !own && d.idea?.nativeName && d.idea.title && normalize(d.idea.title) !== normalize(d.idea.nativeName)
       && el('p', { class: 'dish-sub' }, d.idea.title),
+    !own && d.idea?.cuisine && el('p', { class: 'idea-cuisine' }, d.idea.cuisine),
     !own && d.idea?.description && el('p', { class: 'small' }, d.idea.description),
+    !own && d.idea?.ingredients?.length > 0 && el('p', { class: 'idea-ingredients' },
+      el('span', { class: 'muted' }, t('cook.uses')), d.idea.ingredients.join(', ')),
     d.shares?.length > 0 && el('p', { class: 'small dish-shares' }, el('span', { class: 'muted' }, t('plan.shares')), d.shares.join(', ')),
     draft && el('div', { class: 'dish-actions' },
       el('button', { type: 'button', class: `btn btn-quiet btn-compact${d.locked ? ' on' : ''}`, 'aria-pressed': String(Boolean(d.locked)), onclick: onLock },
         d.locked ? t('plan.locked') : t('plan.lock')),
-      el('button', { type: 'button', class: 'btn btn-quiet btn-compact', disabled: busy || d.locked, onclick: onSwap }, t('plan.swap'))),
+      el('button', { type: 'button', class: 'btn btn-quiet btn-compact', disabled: busy || d.locked, onclick: onSwap }, t('plan.swap')),
+        !own && searchLink(name)),
     !draft && el('label', { class: 'dish-cooked' },
       el('input', { type: 'checkbox', checked: Boolean(d.cooked), disabled: !canEdit(), onchange: (e) => onCooked?.(e.target.checked) }),
       el('span', { class: 'small' }, t('plan.cooked'))),
@@ -106,8 +111,15 @@ function dishCard(d, { draft = false, onLock, onSwap, onCooked, busy = false } =
         }));
       } catch { /* the form just opens empty */ }
       location.hash = '#/recipes/new';
-    } }, t('plan.saveAsRecipe')));
+    } }, t('plan.saveAsRecipe')),
+    !draft && !own && el('div', { class: 'dish-actions' }, searchLink(name)));
 }
+
+/** Magnifier link: a Google search for real recipes of a new dish, like on the ideas screen. */
+const searchLink = (name) => el('a', {
+  class: 'idea-search', href: recipeSearchUrl(name), target: '_blank', rel: 'noopener noreferrer',
+  'aria-label': t('cook.findRecipes', { name }), title: t('cook.findRecipes', { name })
+}, searchIcon());
 
 export async function planPage({ container, isActive }) {
   let recipes = readCache(keys.list) || [];
@@ -225,12 +237,12 @@ export async function planPage({ container, isActive }) {
   });
 
   async function accept() {
-    if (!draft?.dishes.length || busy) return;
+    if (!draft?.dishes.some((d) => d.locked) || busy) return;
     busy = true;
     try {
       const body = {
         servings: draft.servings, wish: draft.wish,
-        items: draft.dishes.map((d) => ({ recipeId: d.recipeId || null, title: d.recipeId ? d.title : dishName(d), idea: d.idea || null, shares: d.shares || [] }))
+        items: draft.dishes.filter((d) => d.locked).map((d) => ({ recipeId: d.recipeId || null, title: d.recipeId ? d.title : dishName(d), idea: d.idea || null, shares: d.shares || [] }))
       };
       await api('meal-plan', { method: 'POST', body });
       draft = null;
@@ -257,7 +269,8 @@ export async function planPage({ container, isActive }) {
         onSwap: () => swap(i)
       }))),
       el('div', { class: 'page-actions' },
-        el('button', { type: 'button', class: 'btn btn-primary', disabled: busy, onclick: accept }, t('plan.accept')),
+        el('button', { type: 'button', class: 'btn btn-primary plan-accept', disabled: busy || !lockedCount, onclick: accept },
+          t('plan.accept', { n: lockedCount })),
         el('button', { type: 'button', class: 'btn btn-quiet', disabled: busy || lockedCount === draft.dishes.length, onclick: plan },
           lockedCount ? t('plan.redoUnlocked') : t('plan.redo')),
         el('button', { type: 'button', class: 'btn btn-quiet', disabled: busy, onclick: () => { draft = null; setPref(DRAFT_PREF, null); drawDraft(); } }, t('plan.discard'))));

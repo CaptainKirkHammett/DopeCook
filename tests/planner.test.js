@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { planTargets, buildPlanMessages, parsePlan, cleanIdea } from '../api/src/lib/planner.js';
+import { planTargets, buildPlanMessages, parsePlan, cleanIdea, cleanImage } from '../api/src/lib/planner.js';
 
 test('planTargets: about 2/3 own recipes across the whole set, counting locked dishes', () => {
   assert.deepEqual(planTargets(6), { total: 6, fillOwn: 4, fillNew: 2 });
@@ -24,9 +24,11 @@ test('prompt: counts, shared ingredients, honesty, locked and swapped-out dishes
   assert.match(sys.content, /pick exactly 1 dishes from the family recipes/);
   assert.match(sys.content, /suggest exactly 1 new dishes/);
   assert.match(sys.content, /share ingredients with the other dishes/);
-  assert.match(sys.content, /never invent shared ingredients/);
+  assert.match(sys.content, /real, established dishes/);
+  assert.match(sys.content, /never made-up/);
+  assert.match(sys.content, /NEVER add an ingredient/);
   assert.match(sys.content, /no breakfasts/);
-  assert.match(sys.content, /Write names, descriptions and ingredients in Finnish/);
+  assert.match(sys.content, /Write "title", descriptions and ingredients in Finnish/);
   assert.match(user.content, /family recipe 3: Makaronilaatikko/);
   assert.match(user.content, /new: Dal \(linssi, kookosmaito\)/);
   assert.match(user.content, /Just swapped out: Kaalilaatikko/);
@@ -50,8 +52,16 @@ test('parsePlan: real, unused own recipes; cleaned new dishes; no repeats; cappe
   const out = parsePlan(answer, { recipeIds: [3, 7, 9], lockedIds: [3], avoidIds: [9], avoidTitles: ['Kaalilaatikko'], free: 2 });
   assert.deepEqual(out, [
     { recipeId: 7, shares: ['tilli', 'kerma'] },
-    { idea: { title: 'Tillilihakastike', nativeName: 'Dillkött', cuisine: '', description: 'Mietoa.', ingredients: ['naudanliha', 'tilli'] }, shares: ['tilli'] }
+    { idea: { title: 'Tillilihakastike', nativeName: 'Dillkött', englishName: '', altNames: [], cuisine: '', description: 'Mietoa.', ingredients: ['naudanliha', 'tilli'] }, shares: ['tilli'] }
   ]);
   assert.deepEqual(parsePlan('nope', {}), []);
   assert.equal(cleanIdea({ title: ' ' }), null);
+});
+
+test('cleanIdea keeps a Wikipedia photo only from Wikimedia hosts', () => {
+  const image = { url: 'https://upload.wikimedia.org/a.jpg', width: 800, height: 600, article: 'Chana masala', sourceUrl: 'https://commons.wikimedia.org/wiki/File:A.jpg' };
+  assert.deepEqual(cleanIdea({ title: 'Chana masala', image }).image, image);
+  assert.equal(cleanIdea({ title: 'X', image: { url: 'https://evil.example/a.jpg' } }).image, undefined);
+  assert.equal(cleanImage({ url: 'https://thumb.wikimedia.org/b.jpg', sourceUrl: 'javascript:alert(1)', width: -1 }).sourceUrl, '');
+  assert.equal(cleanImage(null), null);
 });

@@ -23,7 +23,7 @@ export function recipeSearchUrl(name) {
 }
 
 /** Small magnifier icon (SVG built with DOM calls: no innerHTML). */
-function searchIcon() {
+export function searchIcon() {
   const ns = 'http://www.w3.org/2000/svg';
   const svg = document.createElementNS(ns, 'svg');
   svg.setAttribute('viewBox', '0 0 24 24');
@@ -38,7 +38,7 @@ function searchIcon() {
 }
 
 /** The dish photo with its required credit; the photo removes itself if it fails to load. */
-function ideaPhoto(idea) {
+export function ideaPhoto(idea) {
   const img = el('img', {
     class: 'idea-photo', referrerpolicy: 'no-referrer', loading: 'lazy', alt: idea.nativeName || idea.title,
     src: idea.image.url, width: idea.image.width || null, height: idea.image.height || null

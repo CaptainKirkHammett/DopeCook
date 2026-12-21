@@ -887,13 +887,17 @@ test('frontend pages render and talk to the API correctly', async (t) => {
     assert.deepEqual(sent.body.avoid.map((a) => a.title), ['Dal tadka'], 'swapped dish not suggested again');
     assert.match($$('.plan-planner .dish-card')[1].textContent, /Chana masala/);
 
+    // only locked dishes are saved: accept counts the locked ones
+    assert.match($('.plan-accept').textContent, /Accept locked \(1\)/);
+    assert.ok($$('.plan-planner .dish-card')[1].querySelector('.idea-search').href.includes('authentic%20Chana%20masala%20recipe'), 'search icon on new dishes');
+    $$('.plan-planner .dish-card')[1].querySelector('.dish-actions button').click(); // lock Chana masala too
     // accept → shared plan
     responses['POST /api/meal-plan'] = [201, { planId: 1 }];
     responses['GET /api/meal-plan'] = [200, { plan: { id: 1, servings: 4, wish: '', acceptedAt: '2026-12-22T10:00:00Z', items: [
       { id: 11, recipeId: 7, title: 'Salmon soup', idea: null, shares: ['onion'], cooked: false },
       { id: 12, recipeId: null, title: 'Chana masala', idea: idea2, shares: [], cooked: false }
     ] } }];
-    $$('.plan-planner .page-actions .btn-primary')[0].click();
+    $('.plan-accept').click();
     await tick(80);
     const saved = calls.filter((c) => c.url === '/api/meal-plan' && c.method === 'POST').pop();
     assert.deepEqual(saved.body.items.map((i) => [i.recipeId, i.title]), [[7, 'Salmon soup'], [null, 'Chana masala']]);

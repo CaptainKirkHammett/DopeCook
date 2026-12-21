@@ -12,6 +12,10 @@ import { claimUse } from '../lib/usage.js';
 import { planTargets, buildPlanMessages, parsePlan, cleanIdea, MAX_DISHES } from '../lib/planner.js';
 import { parseId } from '../lib/recipe.js';
 import { serverError } from '../lib/respond.js';
+import { addDishImages } from '../lib/wiki.js';
+import { within } from '../lib/ai.js';
+
+const PHOTO_WAIT_MS = 8000;
 
 async function readJson(request) {
   try { return await request.json(); } catch { return null; }
@@ -59,7 +63,12 @@ app.http('planSuggest', {
         checkFinished(finishReason);
         return withDevice({ status: 422, jsonBody: { error: "The AI couldn't put a set together. Try again." } });
       }
-      return withDevice({ status: 200, jsonBody: { dishes, remainingToday: Math.max(0, decision.remaining) } });
+      // Wikipedia photos for the new dishes, like the ideas screen; missing ones are skipped.
+      const ideas = dishes.filter((d) => d.idea).map((d) => d.idea);
+      const pictured = ideas.length ? await within(addDishImages(ideas, { timeoutMs: 3000 }), PHOTO_WAIT_MS, ideas) : [];
+      let k = 0;
+      const withPhotos = dishes.map((d) => (d.idea ? { ...d, idea: pictured[k++] || d.idea } : d));
+      return withDevice({ status: 200, jsonBody: { dishes: withPhotos, remainingToday: Math.max(0, decision.remaining) } });
     } catch (err) {
       if (err instanceof AiError) return withDevice({ status: err.status, jsonBody: { error: err.message } });
       return serverError(context, err);
