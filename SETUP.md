@@ -57,3 +57,13 @@ Static Web App → **Settings → Environment variables** → Production. Add:
 - Changing the family password: edit `FAMILY_PASSWORD` → everyone is logged out and uses the new one.
 - Custom domain (optional, ~€10–15/year): Static Web App → Custom domains.
 - Power BI: connect to the Azure SQL database with the same server name and a read-only SQL user.
+
+## Optional: AI limits (Azure → Static Web App → Environment variables)
+
+Needs `006_ai_limits_per_device.sql` run in the Query editor. Leave these unset for the defaults.
+
+| Name | Default | Meaning |
+|---|---|---|
+| `AI_LIMIT_EDITOR` | 30 | AI uses per device per day with the full password (one use = one Ask AI or Load more tap) |
+| `AI_LIMIT_VIEWER` | 5 | AI uses per device per day with the read-only password |
+| `AI_DAILY_TOTAL` | 200 | AI calls per day for the whole family (a tap makes up to 2), to protect the free quota |

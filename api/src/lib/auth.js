@@ -127,6 +127,37 @@ export function authConfig() {
   };
 }
 
+// ---- Device ID (for per-device AI limits) ----
+// A random ID in its own signed cookie. Not personal data; it survives logging out so the daily
+// AI allowance can't be reset that way. Clearing cookies or a private window does give a new one.
+export const DEVICE_COOKIE = 'dc_device';
+export const DEVICE_DAYS = 400; // browsers cap cookie lifetime at 400 days
+
+/** A new signed device cookie value: "<id>.<signature>". */
+export function newDeviceValue(secret, random = crypto.randomBytes(16)) {
+  const id = b64url(random);
+  return `${id}.${hmac(secret, `device|${id}`)}`;
+}
+
+/** The device ID from a signed value, or null if missing or tampered with. */
+export function readDeviceValue(value, secret) {
+  const [id, sig] = String(value || '').split('.');
+  if (!id || !sig || !/^[A-Za-z0-9_-]{16,32}$/.test(id)) return null;
+  return safeEqual(sig, hmac(secret, `device|${id}`)) ? id : null;
+}
+
+export function deviceCookie(value) {
+  return { name: DEVICE_COOKIE, value, path: '/', httpOnly: true, secure: true, sameSite: 'Strict', maxAge: DEVICE_DAYS * 86400 };
+}
+
+/** This request's device ID; `cookie` is set when a new one had to be made (send it back). */
+export function deviceFor(request, secret) {
+  const existing = readDeviceValue(parseCookies(request.headers.get('cookie'))[DEVICE_COOKIE], secret);
+  if (existing) return { id: existing, cookie: null };
+  const value = newDeviceValue(secret);
+  return { id: value.split('.')[0], cookie: deviceCookie(value) };
+}
+
 export const notConfigured = (err) => ({ status: 500, jsonBody: { error: `Server is not configured: ${err.message}` } });
 
 /** The request's role ('editor' | 'viewer'), or false if not logged in. */

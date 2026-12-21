@@ -6,7 +6,7 @@
 //   POST /api/catalog/fix-sides                       moves one-language names that sit on the wrong side (FI↔EN)
 //   POST /api/catalog/translate           fills missing names with AI (up to 40 at a time)
 import { app } from '@azure/functions';
-import { requireAuth } from '../lib/auth.js';
+import { requireAuth, deviceFor, authConfig } from '../lib/auth.js';
 import { query, transaction, sql } from '../lib/db.js';
 import { serverError } from '../lib/respond.js';
 import { parseId } from '../lib/recipe.js';
@@ -213,7 +213,12 @@ app.http('catalogTranslate', {
         },
         { role: 'user', content: JSON.stringify(rows.map((r) => ({ id: r.IngredientId, fi: r.NameFi, en: r.NameEn }))) }
       ];
-      await query('INSERT INTO dbo.AiUsage DEFAULT VALUES;');
+      // Counts as one AI use for this device (and one call toward the family total).
+      const device = deviceFor(request, authConfig().secret);
+      await query(
+        "INSERT INTO dbo.AiUsage (DeviceId, Role, Calls) VALUES (@device, 'e', 1);",
+        (r) => r.input('device', sql.VarChar(32), device.id)
+      );
       const { content, finishReason } = await callChat(messages, config);
       if (!String(content ?? '').includes(']')) checkFinished(finishReason);
       let translated = 0;

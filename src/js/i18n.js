@@ -233,7 +233,7 @@ const STRINGS = {
     'cook.maxIdeas': ({ n }) => `Siinä ${n} ideaa. Kysy uudestaan, jos haluat uudet.`,
     'cook.photoCredit': ({ article }) => (article ? `Kuva: Wikipedia · ${article}` : 'Kuva: Wikimedia Commons'),
     'cook.noIdeas': 'Ei ideoita tällä kertaa. Kokeile lisätä raaka-aineita.',
-    'cook.remaining': ({ n }) => `${n} tekoälypyyntöä jäljellä tänään.`,
+    'cook.remaining': ({ n }) => `Tällä laitteella ${n} tekoälyhakua jäljellä tänään.`,
     'cook.worksWithoutAi': 'Yllä olevat osumat toimivat ilman tekoälyä.'
   },
   en: {
@@ -439,7 +439,7 @@ const STRINGS = {
     'cook.maxIdeas': ({ n }) => `That's ${n} ideas. Ask again for a fresh set.`,
     'cook.photoCredit': ({ article }) => (article ? `Photo: Wikipedia · ${article}` : 'Photo: Wikimedia Commons'),
     'cook.noIdeas': 'No ideas this time. Try adding more ingredients.',
-    'cook.remaining': ({ n }) => `${n} AI requests left today.`,
+    'cook.remaining': ({ n }) => `${n} AI uses left today on this device.`,
     'cook.worksWithoutAi': 'The matches above work without AI.'
   }
 };

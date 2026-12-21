@@ -3,11 +3,12 @@
 // AI suggestions: best family recipes + a few new ideas. Optional: 503 if no AI provider is set.
 // Available to viewers too (it changes no recipes; it only counts usage against the daily cap).
 import { app } from '@azure/functions';
-import { requireAuth } from '../lib/auth.js';
+import { requireAuth, deviceFor, authConfig, EDITOR } from '../lib/auth.js';
+import { decideUse, limitMessage, memoryCounter } from '../lib/ailimits.js';
 import { query, sql } from '../lib/db.js';
 import { serverError } from '../lib/respond.js';
 import {
-  aiConfig, buildMessages, callChat, parseSuggestions, checkFinished, cleanRecipes, within, AiError, DAILY_LIMIT,
+  aiConfig, buildMessages, callChat, parseSuggestions, checkFinished, cleanRecipes, within, AiError,
   CUISINE_GROUPS, MAX_IDEAS_TOTAL
 } from '../lib/ai.js';
 import { addDishImages } from '../lib/wiki.js';
@@ -15,19 +16,19 @@ import { addDishImages } from '../lib/wiki.js';
 const DB_WAIT_MS = 6000;
 const PHOTO_WAIT_MS = 8000;
 
-// Backstop count for when the database is asleep: per server instance, resets each UTC day.
-let memory = { day: '', n: 0 };
-const today = () => new Date().toISOString().slice(0, 10);
-const memoryCount = () => (memory.day === today() ? memory.n : 0);
-const bumpMemoryCount = () => { memory = { day: today(), n: memoryCount() + 1 }; };
+const memory = memoryCounter(); // backstop counts while the database is asleep
+const pickCounts = (row) => ({ deviceUses: row.DeviceUses, totalCalls: row.TotalCalls });
 
 app.http('aiSuggest', {
   methods: ['POST'],
   authLevel: 'anonymous',
   route: 'suggest',
   // ai-usage-only: not a data change, so viewers may use it (see tests/auth.test.js)
-  handler: requireAuth(async (request, context) => {
+  handler: requireAuth(async (request, context, { role }) => {
     const config = aiConfig();
+    // This device's ID (a new one is made, and sent back, if the phone doesn't have one yet).
+    const device = deviceFor(request, authConfig().secret);
+    const withDevice = (res) => (device.cookie ? { ...res, cookies: [device.cookie] } : res);
     if (!config) return { status: 503, jsonBody: { error: 'AI suggestions are not set up' } };
 
     let body = null;
@@ -39,16 +40,24 @@ app.http('aiSuggest', {
     try {
       // The database may be asleep (it can take ~a minute to wake), and Azure ends a request after
       // ~45 s. So database work waits at most DB_WAIT_MS; if it's slower, Ask AI goes ahead anyway.
-      // A batch is up to two AI calls side by side (10 ideas each, different cuisines) = 20 ideas.
+      // One use = this tap; it makes up to two AI calls side by side (10 ideas each) = 20 ideas.
+      // Limits: per device and password type, plus a family-wide total of calls (lib/ailimits.js).
+      const roleCode = role === EDITOR ? 'e' : 'v';
       const counted = within((async () => {
-        const used = await query(
-          `SELECT COUNT(*) AS N FROM dbo.AiUsage WHERE CalledAt >= CAST(SYSUTCDATETIME() AS DATE)`
+        const stats = await query(
+          `SELECT (SELECT COUNT(*) FROM dbo.AiUsage WHERE CalledAt >= CAST(SYSUTCDATETIME() AS DATE) AND DeviceId = @device) AS DeviceUses,
+                  (SELECT ISNULL(SUM(CAST(Calls AS INT)), 0) FROM dbo.AiUsage WHERE CalledAt >= CAST(SYSUTCDATETIME() AS DATE)) AS TotalCalls`,
+          (r) => r.input('device', sql.VarChar(32), device.id)
         );
-        const n = used.recordset[0].N;
-        // Count the calls before making them, so failures still count against the cap.
-        const calls = Math.min(CUISINE_GROUPS.length, Math.max(0, DAILY_LIMIT - n));
-        for (let i = 0; i < calls; i++) await query('INSERT INTO dbo.AiUsage DEFAULT VALUES;');
-        return n;
+        const decision = decideUse({ role, ...pickCounts(stats.recordset[0]), wanted: CUISINE_GROUPS.length });
+        // Count the use before making the calls, so failures still count against the limits.
+        if (decision.ok) {
+          await query(
+            'INSERT INTO dbo.AiUsage (DeviceId, Role, Calls) VALUES (@device, @role, @calls);',
+            (r) => r.input('device', sql.VarChar(32), device.id).input('role', sql.Char(1), roleCode).input('calls', sql.TinyInt, decision.calls)
+          );
+        }
+        return decision;
       })(), DB_WAIT_MS);
 
       // Recipes: the phone's copy if it sent one, otherwise the database (same time limit).
@@ -62,19 +71,13 @@ app.http('aiSuggest', {
         id: r.RecipeId, title: r.Title, ingredients: String(r.Names || '').split('|').filter(Boolean)
       }))), DB_WAIT_MS, []);
 
-      const [usedToday, recipes] = await Promise.all([counted, recipesPromise]);
-      if (usedToday === null) {
-        // Database still waking: fall back to a per-server-instance count for today.
-        context.warn?.('AiUsage not reachable in time; using the in-memory daily count');
-        if (memoryCount() >= DAILY_LIMIT) {
-          return { status: 429, jsonBody: { error: `Today's ${DAILY_LIMIT} AI requests are used up. Try again tomorrow.` } };
-        }
-      } else if (usedToday >= DAILY_LIMIT) {
-        return { status: 429, jsonBody: { error: `Today's ${DAILY_LIMIT} AI requests are used up. Try again tomorrow.` } };
-      }
-      const used = usedToday ?? memoryCount();
-      const calls = Math.max(1, Math.min(CUISINE_GROUPS.length, DAILY_LIMIT - used));
-      for (let i = 0; i < calls; i++) bumpMemoryCount();
+      const [fromDb, recipes] = await Promise.all([counted, recipesPromise]);
+      // Database still waking: decide from this server instance's own counts instead.
+      if (!fromDb) context.warn?.('AiUsage not reachable in time; using the in-memory daily counts');
+      const decision = fromDb ?? decideUse({ role, ...memory.counts(device.id), wanted: CUISINE_GROUPS.length });
+      if (!decision.ok) return withDevice({ status: 429, jsonBody: { error: limitMessage(decision) } });
+      memory.record(device.id, decision.calls);
+      const calls = decision.calls;
 
       const more = body?.more === true; // "load 20 more": no family matches, skip dishes already shown
       const exclude = (Array.isArray(body?.exclude) ? body.exclude : [])
@@ -108,29 +111,30 @@ app.http('aiSuggest', {
       }
       const result = { familyMatches: more ? [] : (ok[0]?.familyMatches || []), newIdeas };
 
-      if (usedToday !== null) {
+      if (fromDb) {
         const tokens = (f) => ok.reduce((sum, r) => sum + (r.usage?.[f] ?? 0), 0) || null;
         query(
           `UPDATE dbo.AiUsage SET InputTokens = @in, OutputTokens = @out
-           WHERE UsageId = (SELECT MAX(UsageId) FROM dbo.AiUsage)`,
+           WHERE UsageId = (SELECT MAX(UsageId) FROM dbo.AiUsage WHERE DeviceId = @device)`,
           (r) => r.input('in', sql.Int, tokens('prompt_tokens')).input('out', sql.Int, tokens('completion_tokens'))
+            .input('device', sql.VarChar(32), device.id)
         ).catch(() => {});
       }
 
       const titles = new Map(recipes.map((r) => [r.id, r.title]));
-      return {
+      return withDevice({
         status: 200,
         jsonBody: {
           familyMatches: result.familyMatches.map((m) => ({ ...m, title: titles.get(m.recipeId) })),
           // Wikipedia photos; missing ones are skipped. Capped so the whole request stays under Azure's ~45 s.
           newIdeas: await within(addDishImages(result.newIdeas, { timeoutMs: 3000 }), PHOTO_WAIT_MS, result.newIdeas),
-          remainingToday: usedToday === null ? null : Math.max(0, DAILY_LIMIT - usedToday - calls)
+          remainingToday: Math.max(0, decision.remaining) // this device's uses left today
         }
-      };
+      });
     } catch (err) {
       if (err instanceof AiError) {
         context.warn(`AI error: ${err.message}`);
-        return { status: err.status, jsonBody: { error: err.message } };
+        return withDevice({ status: err.status, jsonBody: { error: err.message } });
       }
       return serverError(context, err);
     }

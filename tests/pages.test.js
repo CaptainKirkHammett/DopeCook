@@ -384,7 +384,7 @@ test('frontend pages render and talk to the API correctly', async (t) => {
       'the phone sends its recipe list so a sleeping database does not block Ask AI');
     assert.match($('.ai-results').textContent, /Quick with eggs/);
     assert.match($('.ai-results').textContent, /Egg fried rice/);
-    assert.match($('.ai-results').textContent, /29 AI requests left today/);
+    assert.match($('.ai-results').textContent, /29 AI uses left today on this device/);
     assert.equal($('.idea-name').textContent, 'Dan Chao Fan');
     assert.match($('.idea-description').textContent, /Smoky wok-fried rice/);
     const search = $('.idea-search');
@@ -411,7 +411,7 @@ test('frontend pages render and talk to the API correctly', async (t) => {
     assert.deepEqual(moreSent.body.have, ['Eggs', 'butter'], 'same question as the first time');
     assert.equal($$('.idea').length, 21);
     assert.equal($('.idea'), firstCard, 'earlier cards are kept, not redrawn');
-    assert.match($('.ai-results').textContent, /27 AI requests left today/);
+    assert.match($('.ai-results').textContent, /27 AI uses left today on this device/);
     // keep loading until 100
     for (let round = 0; round < 5; round++) {
       const b = $('.ai-more button');

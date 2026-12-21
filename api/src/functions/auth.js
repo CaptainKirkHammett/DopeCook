@@ -1,7 +1,7 @@
 // POST /api/login, POST /api/logout, GET /api/session
 import { app } from '@azure/functions';
 import {
-  authConfig, resolveRole, signToken, hashIp, sessionCookie, clearedCookie, requireAuth,
+  authConfig, resolveRole, signToken, hashIp, sessionCookie, clearedCookie, requireAuth, deviceFor,
   ConfigError, notConfigured
 } from '../lib/auth.js';
 import { query, sql } from '../lib/db.js';
@@ -46,7 +46,8 @@ app.http('login', {
       return {
         status: 200,
         jsonBody: { ok: true, role },
-        cookies: [sessionCookie(signToken({ secret, password: rolePassword, role }))]
+        // Also make sure this device has its ID (kept across logouts, for per-device AI limits).
+        cookies: [sessionCookie(signToken({ secret, password: rolePassword, role })), deviceFor(request, secret).cookie].filter(Boolean)
       };
     } catch (err) {
       if (err instanceof ConfigError) return notConfigured(err);

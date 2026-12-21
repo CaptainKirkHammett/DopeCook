@@ -2,7 +2,6 @@
 // (e.g. Gemini's OpenAI endpoint, Claude, Groq, Azure OpenAI).
 // Plain fetch, standard fields only. Configured by AI_ENDPOINT, AI_API_KEY, AI_MODEL.
 
-export const DAILY_LIMIT = 30;
 export const MAX_RECIPES_IN_PROMPT = 150;
 // Room for the answer. Newer "thinking" models (e.g. Gemini 2.5+) count their hidden thinking
 // against this limit, so 1000 cut their JSON short. It's a ceiling, not a cost: a normal answer
