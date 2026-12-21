@@ -166,6 +166,13 @@ function view(r, state, { updating = false } = {}) {
 
   const { box: servingsBox, syncReset } = servingsControl(r, state, () => { renderIngredients(); syncReset(); });
 
+  // Links (only real web addresses are shown): name, then the site's address in grey.
+  const links = (Array.isArray(r.links) ? r.links : []).map((l) => {
+    try {
+      const u = new URL(l.url);
+      return ['http:', 'https:'].includes(u.protocol) ? { url: u.href, title: l.title, host: u.hostname.replace(/^www\./, '') } : null;
+    } catch { return null; }
+  }).filter(Boolean);
   const stepsList = r.steps.length > 0
     ? el('ol', { class: 'steps' }, r.steps.map((s, i) => tickable([s], `s${i}`, state)))
     : null;
@@ -203,6 +210,10 @@ function view(r, state, { updating = false } = {}) {
     photoGallery(r),
     stepsList && el('h3', {}, t('recipe.steps')),
     stepsList,
+    links.length > 0 && el('h3', {}, t('recipe.links')),
+    links.length > 0 && el('ul', { class: 'recipe-links' }, links.map((l) => el('li', {},
+      el('a', { href: l.url, target: '_blank', rel: 'noopener noreferrer' }, l.title || l.host),
+      l.title && el('span', { class: 'muted small' }, ` ${l.host}`)))),
     !state.cooking && canEdit() && el('div', { class: 'page-actions' },
       el('a', { class: 'btn btn-primary', href: `#/recipes/${r.RecipeId}/edit` }, t('recipe.edit')),
       el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => deleteRecipe(r.RecipeId) }, t('recipe.delete'))

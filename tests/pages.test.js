@@ -764,6 +764,39 @@ test('frontend pages render and talk to the API correctly', async (t) => {
     setAiEnabled(true);
   });
 
+  await t.test('links: added in the form with the page title fetched, shown on the recipe page', async () => {
+    responses['GET /api/recipes/31'] = [200, { recipe: { ...sampleRecipe, RecipeId: 31, Title: 'Shakshuka',
+      links: [{ url: 'https://www.example.com/shakshuka', title: 'Best Shakshuka' }, { url: 'https://youtu.be/abc', title: null }, { url: 'javascript:alert(1)', title: 'bad' }] } }];
+    await go(dom, '#/recipes/31');
+    const shown = $$('.recipe-links a');
+    assert.equal(shown.length, 2, 'only real web addresses are shown');
+    assert.equal(shown[0].textContent, 'Best Shakshuka');
+    assert.equal(shown[0].getAttribute('target'), '_blank');
+    assert.match(shown[0].getAttribute('rel'), /noopener/);
+    assert.equal(shown[1].textContent, 'youtu.be', 'no name: the site is shown');
+    assert.match($('.recipe-links').textContent, /example\.com/);
+
+    await go(dom, '#/recipes/31/edit');
+    await tick();
+    assert.equal($$('.link-row').length, 3);
+    const add = [...$$('button')].find((b) => b.textContent === '+ Add link');
+    add.click();
+    const row = $$('.link-row').pop();
+    const url = row.querySelector('.link-url');
+    responses['GET /api/link-title?url=https%3A%2F%2Fwww.valio.fi%2Freseptit%2Flohikeitto'] = [200, { url: 'https://www.valio.fi/reseptit/lohikeitto', title: 'Lohikeitto | Valio' }];
+    url.value = 'https://www.valio.fi/reseptit/lohikeitto';
+    url.dispatchEvent(new dom.window.Event('input'));
+    url.dispatchEvent(new dom.window.Event('change'));
+    await tick(20);
+    assert.equal(row.querySelector('.link-title').value, 'Lohikeitto | Valio', 'name filled in from the page');
+    responses['PUT /api/recipes/31'] = [200, { ok: true }];
+    $('form').dispatchEvent(new dom.window.Event('submit', { cancelable: true }));
+    await tick(50);
+    const saved = calls.filter((c) => c.url === '/api/recipes/31' && c.method === 'PUT').pop();
+    assert.deepEqual(saved.body.links.at(-1), { url: 'https://www.valio.fi/reseptit/lohikeitto', title: 'Lohikeitto | Valio' });
+    assert.equal(saved.body.links.length, 4);
+  });
+
   await t.test('401 sends you to login and clears the saved recipes', async () => {
     responses['GET /api/recipes'] = [401, { error: 'Not logged in' }];
     dom.window.localStorage.removeItem('dc:recipes:list');

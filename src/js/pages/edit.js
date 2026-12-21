@@ -51,6 +51,7 @@ function toState(r) {
       category: '', addedBy: getPref('addedBy') || '', tried: true,
       ingredients: [emptyIngredient(), emptyIngredient(), emptyIngredient()],
       steps: [''],
+      links: [],
       photos: { items: [], removed: [], coverKey: null, coverTouched: false }
     };
   }
@@ -69,6 +70,7 @@ function toState(r) {
       }))
       : [emptyIngredient()],
     steps: r.steps.length ? [...r.steps] : [''],
+    links: Array.isArray(r.links) ? r.links.map((l) => ({ url: l.url || '', title: l.title || '' })) : [],
     photos: photosStateFrom(r)
   };
 }
@@ -222,6 +224,7 @@ function buildForm(container, { id, state, onDirty }) {
   const message = el('p', { class: 'status', 'aria-live': 'polite' });
   const ingredientsBox = el('div', { class: 'rows' });
   const stepsBox = el('div', { class: 'rows' });
+  const linksBox = el('div', { class: 'rows' });
 
   const bind = (input, setter) => {
     input.addEventListener('input', () => { setter(input.type === 'checkbox' ? input.checked : input.value); onDirty(); });
@@ -282,6 +285,36 @@ function buildForm(container, { id, state, onDirty }) {
     )));
   }
 
+  // Links: paste an address and the page's title is fetched as the link's name (editable).
+  function renderLinks() {
+    render(linksBox, ...state.links.map((link, i) => {
+      const title = bind(el('input', {
+        type: 'text', class: 'link-title', value: link.title, maxlength: '300', placeholder: t('edit.linkTitlePlaceholder'),
+        'aria-label': t('edit.linkTitleLabel', { i: i + 1 })
+      }), (v) => { link.title = v; });
+      const url = bind(el('input', {
+        type: 'url', inputmode: 'url', class: 'link-url', value: link.url, maxlength: '2000', autocomplete: 'off',
+        placeholder: 'https://…', 'aria-label': t('edit.linkUrlLabel', { i: i + 1 })
+      }), (v) => { link.url = v; });
+      url.addEventListener('change', async () => {
+        const address = url.value.trim();
+        if (!address || link.title.trim()) return; // keep a name that's already there
+        title.placeholder = t('edit.linkFetching');
+        try {
+          const res = await api(`link-title?url=${encodeURIComponent(address)}`, { quiet: true });
+          // only fill in if the address is unchanged and nobody typed a name meanwhile
+          if (res?.title && url.value.trim() === address && !link.title.trim()) {
+            link.title = res.title;
+            title.value = res.title;
+            onDirty();
+          }
+        } catch { /* no title: the name can be typed */ }
+        title.placeholder = t('edit.linkTitlePlaceholder');
+      });
+      return el('div', { class: 'link-row' }, url, title, rowButtons(state.links, i, renderLinks));
+    }));
+  }
+
   const description = bind(el('textarea', { id: 'f-description', rows: 2 }), (v) => { state.description = v; });
   description.value = state.description;
 
@@ -312,6 +345,7 @@ function buildForm(container, { id, state, onDirty }) {
       prepMinutes: state.prepMinutes, cookMinutes: state.cookMinutes,
       category: state.category, addedBy: state.addedBy, tried: state.tried,
       ingredients, steps: state.steps,
+      links: state.links.filter((l) => l.url.trim()).map((l) => ({ url: l.url.trim(), title: l.title.trim() || null })),
       lang: currentLang() // which language new ingredient names are in, for the shared catalog
     };
 
@@ -365,6 +399,13 @@ function buildForm(container, { id, state, onDirty }) {
     el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => {
       state.steps.push(''); renderSteps(); onDirty();
     } }, t('edit.addStep')),
+    el('h3', {}, t('edit.links')),
+    el('p', { class: 'muted small' }, t('edit.linksHint')),
+    linksBox,
+    el('button', { type: 'button', class: 'btn btn-quiet', onclick: () => {
+      state.links.push({ url: '', title: '' }); renderLinks(); onDirty();
+      linksBox.querySelector('.link-row:last-child .link-url')?.focus();
+    } }, t('edit.addLink')),
     message,
     saveButton,
     el('datalist', { id: 'units' }, unitChoices().map((u) => el('option', { value: u }))),
@@ -374,6 +415,7 @@ function buildForm(container, { id, state, onDirty }) {
 
   renderIngredients();
   renderSteps();
+  renderLinks();
   render(container, form);
 }
 

@@ -4,7 +4,7 @@
 export const LIMITS = {
   title: 200, description: 1000, category: 50, tags: 400, addedBy: 100,
   unit: 20, ingredientName: 200, note: 200, instruction: 2000,
-  maxIngredients: 100, maxSteps: 100
+  maxIngredients: 100, maxSteps: 100, url: 2000, linkTitle: 300, maxLinks: 10
 };
 
 function text(value, max) {
@@ -17,6 +17,16 @@ function wholeMinutes(value) {
   if (value === null || value === undefined || value === '') return null;
   const n = Number(value);
   return Number.isFinite(n) && n >= 0 && n <= 10000 ? Math.round(n) : NaN;
+}
+
+/** A web address we accept: http(s) only, no login details in it. Returns the normalised URL or null. */
+export function cleanUrl(value) {
+  const s = String(value ?? '').trim();
+  if (!s || s.length > LIMITS.url) return null;
+  let url;
+  try { url = new URL(/^[a-z][a-z0-9+.-]*:/i.test(s) ? s : `https://${s}`); } catch { return null; }
+  if (!['http:', 'https:'].includes(url.protocol) || !url.hostname.includes('.') || url.username || url.password) return null;
+  return url.href;
 }
 
 /** Returns { value } on success or { errors: [...] } on failure. */
@@ -69,6 +79,19 @@ export function validateRecipe(body) {
     .map((s) => text(typeof s === 'string' ? s : s?.instruction, LIMITS.instruction))
     .filter(Boolean);
 
+  // Links: missing = leave the saved links as they are (older app versions don't send them).
+  let links = null;
+  if (Array.isArray(body.links)) {
+    links = [];
+    for (const row of body.links.slice(0, LIMITS.maxLinks)) {
+      const raw = typeof row === 'string' ? row : row?.url;
+      if (!String(raw ?? '').trim()) continue; // empty row
+      const url = cleanUrl(raw);
+      if (!url) { errors.push(`Not a valid web address: ${String(raw).slice(0, 80)}`); continue; }
+      links.push({ url, title: text(row?.title, LIMITS.linkTitle) });
+    }
+  }
+
   if (errors.length) return { errors };
   return {
     value: {
@@ -83,7 +106,8 @@ export function validateRecipe(body) {
       // true = the family has cooked it; false = new recipe, still to try. Missing = cooked.
       tried: body.tried !== false,
       ingredients,
-      steps
+      steps,
+      links
     }
   };
 }

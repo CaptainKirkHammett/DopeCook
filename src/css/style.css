@@ -144,7 +144,7 @@ form.card { box-shadow: 0 0 0 3px var(--neon-green), 0 0 30px rgba(57, 255, 20, 
 label { font-weight: 700; color: var(--muted); font-size: 0.9rem; }
 input, button, select, textarea { font: inherit; }
 
-input[type="password"], input[type="text"], input[type="number"], input[type="search"], textarea, select {
+input[type="password"], input[type="text"], input[type="number"], input[type="search"], input[type="url"], textarea, select {
   width: 100%;
   padding: 0.75rem;
   border: 2px solid rgba(0, 240, 255, 0.45);
@@ -782,3 +782,10 @@ input[type="search"]::-webkit-search-cancel-button { filter: invert(1); }
   font-family: 'Orbitron', sans-serif; font-size: 0.7rem; font-weight: 900; letter-spacing: 0.08em; line-height: 1.3;
   transform: rotate(8deg); box-shadow: 2px 2px 0 #000; pointer-events: none;
 }
+.link-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.4rem 0.5rem; align-items: center; }
+.link-row .link-url, .link-row .link-title { grid-column: 1; min-width: 0; width: 100%; }
+.link-row .row-buttons { grid-column: 2; grid-row: 1 / span 2; }
+.link-row + .link-row { padding-top: 0.6rem; border-top: 1px dashed rgba(0, 240, 255, 0.3); }
+.recipe-links { padding-left: 1.2rem; }
+.recipe-links li { margin: 0.3rem 0; overflow-wrap: anywhere; }
+.recipe-links a { color: var(--neon-blue); font-weight: 700; }

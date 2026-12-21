@@ -75,7 +75,7 @@ app.http('recipesGet', {
     const id = parseId(request.params.id);
     if (!id) return notFound();
     try {
-      // One round trip, three result sets.
+      // One round trip, five result sets.
       const result = await query(
         `SELECT r.RecipeId, r.Title, r.Description, r.BaseServings, r.PrepMinutes, r.CookMinutes,
                 r.Category, r.Tags, r.AddedBy, r.IsHidden, r.Tried, r.CreatedAt, r.UpdatedAt,
@@ -94,10 +94,13 @@ app.http('recipesGet', {
          FROM dbo.RecipeSteps WHERE RecipeId = @id ORDER BY StepNumber;
 
          SELECT PhotoId, IsCover, UploadedAt
-         FROM dbo.RecipePhotos WHERE RecipeId = @id ORDER BY IsCover DESC, SortOrder, PhotoId;`,
+         FROM dbo.RecipePhotos WHERE RecipeId = @id ORDER BY IsCover DESC, SortOrder, PhotoId;
+
+         SELECT Url, Title
+         FROM dbo.RecipeLinks WHERE RecipeId = @id ORDER BY SortOrder;`,
         (r) => r.input('id', sql.Int, id)
       );
-      const [recipes, ingredients, steps, photos] = result.recordsets;
+      const [recipes, ingredients, steps, photos, links = []] = result.recordsets;
       if (!recipes.length) return notFound();
       return {
         status: 200,
@@ -106,7 +109,8 @@ app.http('recipesGet', {
             ...recipes[0],
             ingredients: ingredients.map((i) => ({ ...i, Quantity: i.Quantity === null ? null : Number(i.Quantity) })),
             steps: steps.map((s) => s.Instruction),
-            photos // cover first; image bytes are fetched separately per PhotoId
+            photos, // cover first; image bytes are fetched separately per PhotoId
+            links: links.map((l) => ({ url: l.Url, title: l.Title }))
           }
         }
       };
@@ -116,7 +120,7 @@ app.http('recipesGet', {
   })
 });
 
-// Writes ingredients and steps for a recipe inside an open transaction,
+// Writes ingredients, steps and links for a recipe inside an open transaction,
 // linking every ingredient to the shared catalog (created there if new).
 async function writeChildren(newRequest, id, recipe, lang) {
   await newRequest().input('id', sql.Int, id).query(
@@ -145,6 +149,18 @@ async function writeChildren(newRequest, id, recipe, lang) {
       .input('num', sql.Int, index + 1)
       .input('text', sql.NVarChar(2000), instruction)
       .query('INSERT INTO dbo.RecipeSteps (RecipeId, StepNumber, Instruction) VALUES (@id, @num, @text)');
+  }
+  // Links (null = not sent: keep what's saved)
+  if (recipe.links) {
+    await newRequest().input('id', sql.Int, id).query('DELETE FROM dbo.RecipeLinks WHERE RecipeId = @id;');
+    for (const [index, link] of recipe.links.entries()) {
+      await newRequest()
+        .input('id', sql.Int, id)
+        .input('sort', sql.Int, index + 1)
+        .input('url', sql.NVarChar(2000), link.url)
+        .input('title', sql.NVarChar(300), link.title)
+        .query('INSERT INTO dbo.RecipeLinks (RecipeId, SortOrder, Url, Title) VALUES (@id, @sort, @url, @title)');
+    }
   }
 }
 
