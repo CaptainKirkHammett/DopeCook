@@ -11,8 +11,8 @@ import { toast } from '../toast.js';
 import { canEdit, isAiEnabled } from '../session.js';
 import { normalize } from '../search.js';
 import { t, currentLang, displayUnit, localDate, localNumber } from '../i18n.js';
-import { ingredientLabel, ingredientAliases } from '../names.js';
-import { ingredientList } from '../matching.js';
+import { ingredientLabel, ingredientAliases, catalogName } from '../names.js';
+import { ingredientList, words } from '../matching.js';
 import { chipInput } from '../chips.js';
 import { suggestionNames, ideaPhoto, searchIcon, recipeSearchUrl } from './cook.js';
 import { buildShoppingList, shoppingLines, SECTION_ORDER } from '../shopping.js';
@@ -23,8 +23,21 @@ const DRAFT_PREF = 'planDraft';
 /** A dish's shown name: own recipe title, or the new dish's authentic name. */
 const dishName = (d) => d.idea?.nativeName || d.idea?.title || d.title || '';
 
+/**
+ * An AI dish's ingredient, matched to the shared catalog when its name is there (Finnish or English),
+ * so it joins the same row as that ingredient in our own recipes.
+ */
+function catalogIngredient(name, catalog) {
+  const w = words(name).join(' ');
+  const row = w && catalog.find((c) => [c.NameFi, c.NameEn].some((n) => n && words(n).join(' ') === w));
+  return row
+    ? { key: row.IngredientId, name: catalogName(row), names: [name, row.NameFi, row.NameEn].filter(Boolean), quantity: null }
+    : { name, quantity: null };
+}
+
 /** Ingredients of a set for the shopping list: own recipes from their saved details, new dishes by name. */
 async function shoppingDishes(items, recipesById) {
+  const catalog = Array.isArray(readCache(keys.ingredients)) ? readCache(keys.ingredients) : [];
   const out = [];
   for (const d of items) {
     if (d.recipeId) {
@@ -39,7 +52,7 @@ async function shoppingDishes(items, recipesById) {
         out.push({
           servings: Number(detail.BaseServings) || 4,
           ingredients: detail.ingredients.map((i) => ({
-            key: i.CatalogId ?? normalize(i.Name), name: ingredientLabel(i), names: ingredientAliases(i),
+            key: i.CatalogId ?? null, name: ingredientLabel(i), names: ingredientAliases(i),
             quantity: i.Quantity, unit: i.Unit, scales: i.Scales
           }))
         });
@@ -48,7 +61,7 @@ async function shoppingDishes(items, recipesById) {
         if (r) out.push({ servings: 1, ingredients: ingredientList(r).map((name) => ({ name, quantity: null })) });
       }
     } else if (d.idea) {
-      out.push({ servings: 1, ingredients: (d.idea.ingredients || []).map((name) => ({ name, quantity: null })) });
+      out.push({ servings: 1, ingredients: (d.idea.ingredients || []).map((name) => catalogIngredient(name, catalog)) });
     }
   }
   return out;

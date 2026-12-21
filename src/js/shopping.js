@@ -67,28 +67,45 @@ const skip = (names) => names.some((n) => SKIP.some((s) => words(s).join(' ') ==
  * Returns [{ section, name, amount }] sorted by section, then name.
  */
 export function buildShoppingList(dishes, { servings = 8, have = [], unitLabel = (u) => u } = {}) {
-  const groups = new Map();
+  const groups = [];
+  // Same words, allowing a Finnish plural -t on the last word ("sipulit" = "sipuli").
+  const same = (a, b) => {
+    const x = words(a).join(' ');
+    const y = words(b).join(' ');
+    return x !== '' && (x === y || (x.length >= 4 && (`${x}t` === y || `${y}t` === x)));
+  };
+  // The same thing can come with a catalog id (own recipes) or only a name (AI dishes, typed names):
+  // it joins a row with the same id, or one that shares any of its names.
+  const findGroup = (key, names) => groups.find((g) => (key != null && g.keys.has(key))
+    || g.names.some((a) => names.some((b) => same(a, b))));
   for (const dish of dishes) {
     for (const ing of dish.ingredients || []) {
       const name = String(ing.name ?? '').trim();
       if (!name) continue;
       const names = [...new Set([name, ...(ing.names || [])].filter(Boolean))];
       if (skip(names) || have.some((h) => names.some((n) => covers(h, n)))) continue;
-      const key = ing.key ?? normalize(name);
-      const g = groups.get(key) || { name, names, ml: 0, g: 0, counts: new Map(), unknown: false };
+      const key = ing.key ?? null;
+      let g = findGroup(key, names);
+      if (!g) {
+        g = { name, names: [], keys: new Set(), ml: 0, g: 0, counts: new Map(), unknown: false, hasAmount: false };
+        groups.push(g);
+      }
+      if (key != null) g.keys.add(key);
+      for (const n of names) if (!g.names.includes(n)) g.names.push(n);
       const q = scaleQuantity(ing.quantity, { baseServings: dish.servings, servings, scales: ing.scales !== false });
       const u = unitKey(ing.unit);
-      if (q === null || !Number.isFinite(q)) g.unknown = true;
-      else if (u in VOLUME_ML) g.ml += q * VOLUME_ML[u];
+      if (q === null || !Number.isFinite(q)) { g.unknown = true; continue; }
+      // Show the name from a recipe that has an amount (your own wording, in your language).
+      if (!g.hasAmount) { g.name = name; g.hasAmount = true; }
+      if (u in VOLUME_ML) g.ml += q * VOLUME_ML[u];
       else if (u in MASS_G) g.g += q * MASS_G[u];
       else {
         const cu = u in COUNT_CANON ? COUNT_CANON[u] : u;
         g.counts.set(cu, (g.counts.get(cu) || 0) + q);
       }
-      groups.set(key, g);
     }
   }
-  const rows = [...groups.values()].map((g) => {
+  const rows = groups.map((g) => {
     const parts = [];
     if (g.g > 0) parts.push(massParts(g.g));
     if (g.ml > 0) parts.push(volumeParts(g.ml));

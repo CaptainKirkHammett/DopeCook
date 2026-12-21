@@ -47,3 +47,19 @@ test('sectionOf avoids word traps', () => {
   assert.equal(sectionOf('naudanjauheliha'), 'meat');
   assert.equal(sectionOf('jotain outoa'), 'other');
 });
+
+test('an AI dish without amounts joins the same row as our own recipe (no doubles)', () => {
+  const rows = buildShoppingList([
+    { servings: 4, ingredients: [ing('kerma', 2, 'dl', { key: 5, names: ['kerma', 'cream'] }), ing('sipuli', 1, 'kpl', { key: 6, names: ['sipuli', 'onion'] })] },
+    { servings: 1, ingredients: [ing('cream', null), ing('Sipulit', null), ing('garam masala', null)] }
+  ], { servings: 4 });
+  assert.deepEqual(rows.map((r) => [r.name, r.amount]), [['sipuli', '1 kpl'], ['kerma', '2 dl'], ['garam masala', '']]);
+});
+
+test('a name-only row first, then an amount: the row shows the amount and our name', () => {
+  const rows = buildShoppingList([
+    { servings: 1, ingredients: [ing('cream', null)] },
+    { servings: 2, ingredients: [ing('kerma', 2, 'dl', { key: 5, names: ['kerma', 'cream'] })] }
+  ], { servings: 2 });
+  assert.deepEqual(rows.map((r) => [r.name, r.amount]), [['kerma', '2 dl']]);
+});

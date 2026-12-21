@@ -752,16 +752,13 @@ test('frontend pages render and talk to the API correctly', async (t) => {
     assert.equal(calls.filter((c) => c.url === '/api/recipes' && c.method === 'POST').at(-1).body.lang, 'en');
   });
 
-  await t.test('the cook button has an AI stamp when Ask AI is switched on', async () => {
+  await t.test('the page buttons have no AI stamp (AI is marked inside the pages)', async () => {
     const { setAiEnabled } = await import('../src/js/session.js');
     setAiEnabled(true);
     await go(dom, '#/');
-    const cookLink = $$('a').find((a) => a.getAttribute('href') === '#/cook');
-    assert.equal(cookLink.querySelector('.ai-stamp')?.textContent, 'AI');
-    setAiEnabled(false);
-    await go(dom, '#/');
-    assert.equal($$('a').find((a) => a.getAttribute('href') === '#/cook').querySelector('.ai-stamp'), null, 'no stamp without AI');
-    setAiEnabled(true);
+    for (const href of ['#/cook', '#/plan']) {
+      assert.equal($$('a').find((a) => a.getAttribute('href') === href).querySelector('.ai-stamp'), null);
+    }
   });
 
   await t.test('links: added in the form with the page title fetched, shown on the recipe page', async () => {

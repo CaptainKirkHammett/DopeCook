@@ -4,7 +4,7 @@ import { api } from '../api.js';
 import { el, render } from '../dom.js';
 import { readCache, writeCache, keys } from '../cache.js';
 import { photoUrl } from '../photo.js';
-import { canEdit, isAiEnabled } from '../session.js';
+import { canEdit } from '../session.js';
 import { filterRecipes, categoriesOf, isToTry } from '../search.js';
 import { canInstall, onInstallAvailability, promptInstall, isInstalled } from '../pwa.js';
 import { t, currentLang } from '../i18n.js';
@@ -110,11 +110,8 @@ function buildPage(container) {
   render(container,
     el('div', { class: 'page-actions' },
       canEdit() && el('a', { class: 'btn btn-primary', href: '#/recipes/new' }, t('list.add')),
-      el('a', { class: `btn btn-quiet${isAiEnabled() ? ' has-ai-stamp' : ''}`, href: '#/cook' }, t('list.cook'),
-        // a stamp in the corner so it's obvious the page uses AI (when Ask AI is switched on)
-        isAiEnabled() && el('span', { class: 'ai-stamp', title: t('list.aiStampTitle') }, t('list.aiStamp'))),
-      el('a', { class: `btn btn-quiet${isAiEnabled() ? ' has-ai-stamp' : ''}`, href: '#/plan' }, t('list.plan'),
-        isAiEnabled() && canEdit() && el('span', { class: 'ai-stamp', title: t('list.aiStampTitle') }, t('list.aiStamp'))),
+      el('a', { class: 'btn btn-quiet', href: '#/cook' }, t('list.cook')),
+      el('a', { class: 'btn btn-quiet', href: '#/plan' }, t('list.plan')),
       status
     ),
     controls,
