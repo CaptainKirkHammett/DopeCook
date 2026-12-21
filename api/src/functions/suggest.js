@@ -91,7 +91,8 @@ app.http('aiSuggest', {
         const messages = buildMessages(have, recipes, { ...options, cuisines, includeFamily: !more && k === 0 });
         const { content, usage, finishReason } = await callChat(messages, config);
         try {
-          return { ...parseSuggestions(content, recipes.map((r) => r.id)), usage };
+          // `have` drops ideas that use none of our ingredients
+          return { ...parseSuggestions(content, recipes.map((r) => r.id), have), usage };
         } catch (err) {
           // Short, secret-free hint in the Azure log for troubleshooting.
           context.warn?.(`AI answer unreadable (finish_reason=${finishReason}): ${String(content ?? '').slice(0, 300)}`);

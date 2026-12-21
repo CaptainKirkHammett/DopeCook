@@ -49,11 +49,11 @@ export function buildMessages(have, recipes, {
   });
   const system = [
     'You help a family decide what to cook. Answer with JSON only, no other text, in exactly this shape:',
-    '{"familyMatches":[{"recipeId":123,"reason":"short reason"}],"newIdeas":[{"title":"...","nativeName":"e.g. Palak Paneer","englishName":"e.g. Spinach and cottage cheese curry","altNames":["e.g. Saag Paneer"],"cuisine":"e.g. Indian","ingredients":["..."],"description":"1-2 sentences about the dish"}]}',
+    '{"familyMatches":[{"recipeId":123,"reason":"short reason"}],"newIdeas":[{"title":"...","nativeName":"e.g. Palak Paneer","englishName":"e.g. Spinach and cottage cheese curry","altNames":["e.g. Saag Paneer"],"cuisine":"e.g. Indian","ingredients":["..."],"uses":["which of OUR ingredients it really uses"],"description":"1-2 sentences about the dish"}]}',
     includeFamily
       ? 'familyMatches: up to 5 recipes from the family list that fit best what they have (use the numeric id from the list). Empty if none fit.'
       : 'familyMatches: always [] (not needed this time).',
-    `newIdeas: exactly ${IDEA_COUNT} different simple dishes that mainly use what they have from many different cuisines: spread them across ${cuisines || 'Scandinavian/Finnish, other European (Italian, French, Spanish, Greek…), Indian, Chinese, Japanese or Korean, Thai or Vietnamese, Middle Eastern/Arabic, Mexican or Latin American and African'} cooking, with at most 2 from the same cuisine; name the cuisine in "cuisine". For each idea also give "nativeName": the authentic name of the dish as people call it in its home country, written only in Latin (English) letters, without tone marks or other scripts (e.g. "Mapo Doufu", "Shakshuka", "Kaalikääryleet"). Also give "englishName": the name the dish most commonly goes by in English (as on English Wikipedia, e.g. "Mapo tofu", "Cabbage roll"), and "altNames": up to 3 other common spellings or names of the same dish (e.g. "Ma po tofu"). Prefer well-known, popular dishes that home cooks consistently rate highly over unusual combinations, and use the dish's usual name so it is easy to look up; assume salt, pepper, oil and water are available. In "description", describe the dish itself in 1-2 sentences (what it is, its taste and texture, where and when it is eaten), not how to cook it. In "ingredients", list the dish's complete authentic ingredient list (up to 15 items), not only what they have: include the characteristic and less common ingredients that make it authentic (specific spices, pastes, sauces, herbs, e.g. "doubanjiang", "Sichuan peppercorns", "fenugreek leaves", "sumac"), named specifically ("smoked paprika", not "spices"); leave out salt, pepper, oil and water.`,
+    `newIdeas: up to ${IDEA_COUNT} different simple dishes that genuinely use what they have, from many different cuisines: spread them across ${cuisines || 'Scandinavian/Finnish, other European (Italian, French, Spanish, Greek…), Indian, Chinese, Japanese or Korean, Thai or Vietnamese, Middle Eastern/Arabic, Mexican or Latin American and African'} cooking, with at most 2 from the same cuisine; name the cuisine in "cuisine". For each idea also give "nativeName": the authentic name of the dish as people call it in its home country, written only in Latin (English) letters, without tone marks or other scripts (e.g. "Mapo Doufu", "Shakshuka", "Kaalikääryleet"). Also give "englishName": the name the dish most commonly goes by in English (as on English Wikipedia, e.g. "Mapo tofu", "Cabbage roll"), and "altNames": up to 3 other common spellings or names of the same dish (e.g. "Ma po tofu"). Prefer well-known, popular dishes that home cooks consistently rate highly over unusual combinations, and use the dish's usual name so it is easy to look up; assume salt, pepper, oil and water are available. In "description", describe the dish itself in 1-2 sentences (what it is, its taste and texture, where and when it is eaten), not how to cook it. In "ingredients", list the dish's complete authentic ingredient list (up to 15 items), not only what they have: include the characteristic and less common ingredients that make it authentic (specific spices, pastes, sauces, herbs, e.g. "doubanjiang", "Sichuan peppercorns", "fenugreek leaves", "sumac"), named specifically ("smoked paprika", not "spices"); leave out salt, pepper, oil and water. Be honest: "ingredients" must be the dish's real, usual recipe. NEVER add one of their ingredients to a dish that does not normally contain it, and never bend a dish to fit. In "uses", copy exactly from their list the ingredients the dish really, typically uses (at least one); a dish that uses none of them does not belong in the answer. If there are not enough dishes that honestly fit (for example after many have already been suggested), return fewer ideas: fewer honest ideas are better than stretched ones.`,
     ...(wish ? [
       'The family typed a wish for this search (in the user message). Every idea MUST fit it, e.g. "vegan" = no meat, fish, '
       + 'dairy, eggs or honey; "christmas" / "joulu" = dishes traditionally eaten at Christmas; "barbecue" / "grilli" = grilled dishes; '
@@ -85,7 +85,19 @@ export function cleanTheme(v) {
 const text = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 
 /** Pulls the JSON object out of the model's answer and keeps only valid, known parts. */
-export function parseSuggestions(content, validIds) {
+/** Loose match between one of our ingredients and what the AI says a dish uses ("porkkana" ~ "porkkanaa"). */
+const sameIngredient = (a, b) => {
+  const x = String(a).toLowerCase().trim();
+  const y = String(b).toLowerCase().trim();
+  return Boolean(x && y) && (x === y || (x.length >= 4 && y.includes(x)) || (y.length >= 4 && x.includes(y)));
+};
+
+/**
+ * Pulls the JSON object out of the model's answer and keeps only valid, known parts.
+ * With `have` (our ingredients), ideas that use none of them are dropped: each idea's "uses" must
+ * name at least one of ours. (If the model left out "uses" everywhere, nothing is dropped.)
+ */
+export function parseSuggestions(content, validIds, have = []) {
   if (typeof content !== 'string' || !content.trim()) throw new AiError('The AI gave an empty answer. Try again.');
   content = content.replace(/```(?:json)?/gi, '');
   const start = content.indexOf('{');
@@ -111,11 +123,18 @@ export function parseSuggestions(content, validIds) {
       altNames: (Array.isArray(i?.altNames) ? i.altNames : []).map((x) => text(x, 120)).filter(Boolean).slice(0, 3),
       cuisine: text(i?.cuisine, 40),
       ingredients: (Array.isArray(i?.ingredients) ? i.ingredients : []).map((x) => text(x, 100)).filter(Boolean).slice(0, 20),
-      description: text(i?.description ?? i?.method, 400)
+      description: text(i?.description ?? i?.method, 400),
+      uses: (Array.isArray(i?.uses) ? i.uses : []).map((x) => text(x, 100)).filter(Boolean)
+        .filter((u) => !have.length || have.some((h) => sameIngredient(h, u))).slice(0, 15),
+      saidUses: Array.isArray(i?.uses)
     }))
-    .filter((i) => i.title)
+    .filter((i) => i.title);
+  const checkUses = have.length > 0 && newIdeas.some((i) => i.saidUses);
+  const honest = newIdeas
+    .filter((i) => !checkUses || i.uses.length > 0)
+    .map(({ saidUses, ...i }) => i)
     .slice(0, IDEA_COUNT);
-  return { familyMatches, newIdeas };
+  return { familyMatches, newIdeas: honest };
 }
 
 /** Calls the chat endpoint. Returns { content, usage }. Throws AiError with a friendly message. */
