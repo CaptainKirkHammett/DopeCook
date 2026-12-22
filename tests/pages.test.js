@@ -839,20 +839,26 @@ test('frontend pages render and talk to the API correctly', async (t) => {
     assert.equal($('.ai-fill'), null);
   });
 
-  await t.test('meal plan: plan, lock, swap, accept; shared plan with shopping list', async () => {
+  await t.test('meal plan: own recipes only; plan, lock, swap, accept; shared plan with shopping list', async () => {
     const { setAiEnabled } = await import('../src/js/session.js');
     setAiEnabled(true);
     dom.window.localStorage.removeItem('dc:pref:planDraft');
+    const listBefore = responses['GET /api/recipes'];
+    responses['GET /api/recipes'] = [200, { recipes: [
+      { RecipeId: 7, Title: 'Salmon soup', Category: 'Soup', Tried: true, Ingredients: 'salmon|cream' },
+      { RecipeId: 8, Title: 'Pancakes', Tried: false },
+      { RecipeId: 10, Title: 'Meatballs', Tried: true }
+    ] }];
     responses['GET /api/meal-plan'] = [200, { plan: null }];
     await go(dom, '#/');
     assert.ok($$('a').some((a) => a.getAttribute('href') === '#/plan' && /Meal plan/.test(a.textContent)), 'front-page button');
     await go(dom, '#/plan');
-    await tick();
+    await tick(50);
     assert.match($('.plan-current').textContent, /No meal plan yet/);
+    assert.match($('.plan-planner').textContent, /from your own recipes/);
 
-    const idea = { title: 'Dal tadka', nativeName: 'Dal tadka', cuisine: 'Indian', description: 'Spiced lentils.', ingredients: ['red lentils', 'cumin', 'onion'] };
     responses['POST /api/plan-suggest'] = [200, { remainingToday: 29, dishes: [
-      { recipeId: 7, shares: ['onion'] }, { idea, shares: ['onion'] }
+      { recipeId: 7, shares: ['cream'] }, { recipeId: 8, shares: ['cream'] }, { idea: { title: 'Ignored' }, shares: [] }
     ] }];
     // at home: the same chips as the cook page
     $('#plan-have').value = 'Lentils';
@@ -867,45 +873,41 @@ test('frontend pages render and talk to the API correctly', async (t) => {
     assert.equal(sent.body.count, 2);
     assert.equal(sent.body.servings, 4);
     assert.ok(sent.body.have.includes('Lentils'));
-    assert.deepEqual(sent.body.recipes[0].id, 7, 'own recipe list sent from the phone');
+    assert.deepEqual(sent.body.recipes.map((r) => [r.id, r.toTry]), [[7, false], [8, true], [10, false]], 'own recipes, with to try');
     let cards = $$('.plan-planner .dish-card');
-    assert.equal(cards.length, 2);
-    assert.match(cards[0].textContent, /Salmon soup.*Our recipe/);
-    assert.match(cards[1].textContent, /Dal tadka.*New.*Shares: onion/);
+    assert.equal(cards.length, 2, 'only own recipes are shown');
+    assert.match(cards[0].textContent, /Salmon soup/);
+    assert.doesNotMatch(cards[0].textContent, /To try/);
+    assert.match(cards[1].textContent, /Pancakes.*To try.*Shares: cream/);
 
     // lock the first, swap the second
     cards[0].querySelector('.dish-actions button').click();
     assert.match($$('.plan-planner .dish-card')[0].textContent, /Locked/);
-    const idea2 = { ...idea, title: 'Chana masala', nativeName: 'Chana masala' };
-    responses['POST /api/plan-suggest'] = [200, { remainingToday: 28, dishes: [{ idea: idea2, shares: [] }] }];
+    assert.match($('.plan-accept').textContent, /Accept locked \(1\)/);
+    responses['POST /api/plan-suggest'] = [200, { remainingToday: 28, dishes: [{ recipeId: 10, shares: [] }] }];
     $$('.plan-planner .dish-card')[1].querySelectorAll('.dish-actions button')[1].click();
     await tick(50);
     sent = calls.filter((c) => c.url === '/api/plan-suggest').pop();
     assert.deepEqual(sent.body.locked, [{ recipeId: 7, title: 'Salmon soup' }], 'the other dish is kept');
-    assert.deepEqual(sent.body.avoid.map((a) => a.title), ['Dal tadka'], 'swapped dish not suggested again');
-    assert.match($$('.plan-planner .dish-card')[1].textContent, /Chana masala/);
+    assert.deepEqual(sent.body.avoid.map((a) => a.recipeId), [8], 'swapped dish not suggested again');
+    assert.match($$('.plan-planner .dish-card')[1].textContent, /Meatballs/);
+    $$('.plan-planner .dish-card')[1].querySelector('.dish-actions button').click(); // lock Meatballs too
 
-    // only locked dishes are saved: accept counts the locked ones
-    assert.match($('.plan-accept').textContent, /Accept locked \(1\)/);
-    assert.ok($$('.plan-planner .dish-card')[1].querySelector('.idea-search').href.includes('authentic%20Chana%20masala%20recipe'), 'search icon on new dishes');
-    $$('.plan-planner .dish-card')[1].querySelector('.dish-actions button').click(); // lock Chana masala too
-    // accept → shared plan
+    // accept (only locked dishes) → shared plan
     responses['POST /api/meal-plan'] = [201, { planId: 1 }];
     responses['GET /api/meal-plan'] = [200, { plan: { id: 1, servings: 4, wish: '', acceptedAt: '2026-12-22T10:00:00Z', items: [
-      { id: 11, recipeId: 7, title: 'Salmon soup', idea: null, shares: ['onion'], cooked: false },
-      { id: 12, recipeId: null, title: 'Chana masala', idea: idea2, shares: [], cooked: false }
+      { id: 11, recipeId: 7, title: 'Salmon soup', idea: null, shares: ['cream'], cooked: false },
+      { id: 12, recipeId: 8, title: 'Pancakes', idea: null, shares: [], cooked: false }
     ] } }];
     $('.plan-accept').click();
     await tick(80);
     const saved = calls.filter((c) => c.url === '/api/meal-plan' && c.method === 'POST').pop();
-    assert.deepEqual(saved.body.items.map((i) => [i.recipeId, i.title]), [[7, 'Salmon soup'], [null, 'Chana masala']]);
+    assert.deepEqual(saved.body.items.map((i) => [i.recipeId, i.title]), [[7, 'Salmon soup'], [10, 'Meatballs']]);
     assert.equal($$('.plan-planner .dish-card').length, 0, 'draft gone after accepting');
     const current = $('.plan-current');
     assert.match(current.textContent, /2 dishes, 2 still to eat/);
-    // shopping list: salmon soup is for 4 → same amounts; idea ingredients by name
-    assert.match(current.querySelector('.shopping').textContent, /salmon 400 g/);
-    assert.match(current.querySelector('.shopping').textContent, /cumin/, 'new dish: names only');
-    assert.doesNotMatch(current.querySelector('.shopping').textContent, /lentils/, 'what is at home is left out');
+    // shopping list: both are own recipes for 4 (the mock pancakes reuse the soup's 400 g salmon) → summed, with amounts
+    assert.match(current.querySelector('.shopping').textContent, /salmon 800 g/);
 
     // tick a dish as eaten
     responses['PUT /api/meal-plan/items/11'] = [200, { ok: true }];
@@ -913,6 +915,7 @@ test('frontend pages render and talk to the API correctly', async (t) => {
     await tick();
     assert.ok(calls.some((c) => c.url === '/api/meal-plan/items/11' && c.body.cooked === true));
     assert.match($('.plan-current').textContent, /1 still to eat/);
+    responses['GET /api/recipes'] = listBefore;
     setAiEnabled(false);
   });
 

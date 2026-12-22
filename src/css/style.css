@@ -826,3 +826,4 @@ a.dish-name { color: var(--neon-blue); }
 .chips-top .chip-to-try { margin-left: auto; }
 .chips:empty { display: none; }
 .page-actions > span:empty { display: none; }
+.dish-kind.try { color: var(--neon-yellow); }

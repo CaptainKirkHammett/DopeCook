@@ -9,7 +9,7 @@ import { readCache, writeCache, keys, getPref, setPref } from '../cache.js';
 import { copyLines } from '../clipboard.js';
 import { toast } from '../toast.js';
 import { canEdit, isAiEnabled } from '../session.js';
-import { normalize } from '../search.js';
+import { normalize, isToTry } from '../search.js';
 import { t, currentLang, displayUnit, localDate, localNumber } from '../i18n.js';
 import { ingredientLabel, ingredientAliases, catalogName } from '../names.js';
 import { ingredientList, words } from '../matching.js';
@@ -92,7 +92,7 @@ function shoppingBlock(rows) {
 }
 
 /** One dish card (current set or draft). */
-function dishCard(d, { draft = false, onLock, onSwap, onCooked, busy = false } = {}) {
+function dishCard(d, { draft = false, onLock, onSwap, onCooked, busy = false, toTry = false } = {}) {
   const own = Boolean(d.recipeId);
   const name = dishName(d);
   return el('li', { class: `dish-card${d.cooked ? ' cooked' : ''}${d.locked ? ' locked' : ''}` },
@@ -101,7 +101,8 @@ function dishCard(d, { draft = false, onLock, onSwap, onCooked, busy = false } =
       own
         ? el('a', { class: 'dish-name', href: `#/recipes/${d.recipeId}` }, name)
         : el('span', { class: 'dish-name dish-native' }, name),
-      el('span', { class: `dish-kind ${own ? 'own' : 'new'}` }, own ? t('plan.own') : t('plan.new'))),
+      // Plans are own recipes; a badge only for ones not cooked yet (and new dishes in plans saved earlier).
+      own ? toTry && el('span', { class: 'dish-kind try' }, t('plan.toTry')) : el('span', { class: 'dish-kind new' }, t('plan.new'))),
     !own && d.idea?.nativeName && d.idea.title && normalize(d.idea.title) !== normalize(d.idea.nativeName)
       && el('p', { class: 'dish-sub' }, d.idea.title),
     !own && d.idea?.cuisine && el('p', { class: 'idea-cuisine' }, d.idea.cuisine),
@@ -157,6 +158,7 @@ export async function planPage({ container, isActive }) {
         n: items.length, left, servings: localNumber(current.servings), date: localDate(current.acceptedAt)
       }), current.wish ? ` · ${current.wish}` : ''),
       el('ul', { class: 'dish-list' }, items.map((d) => dishCard(d, {
+        toTry: isToTry(recipesById().get(d.recipeId) || {}),
         onCooked: async (cooked) => {
           d.cooked = cooked;
           writeCache(PLAN_CACHE, current);
@@ -176,6 +178,8 @@ export async function planPage({ container, isActive }) {
   // ---- planner (editors, AI on) ----
   const savedDraft = getPref(DRAFT_PREF);
   let draft = savedDraft && Array.isArray(savedDraft.dishes) ? savedDraft : null;
+  // A draft from before plans used own recipes only: keep its own recipes.
+  if (draft) draft.dishes = draft.dishes.filter((d) => d.recipeId);
   let busy = false;
   const countInput = el('input', { type: 'text', id: 'plan-count', inputmode: 'numeric', value: String(draft?.count ?? getPref('planCount') ?? 5) });
   const servingsInput = el('input', { type: 'text', id: 'plan-servings', inputmode: 'decimal', value: String(draft?.servings ?? getPref('planServings') ?? 8) });
@@ -190,7 +194,7 @@ export async function planPage({ container, isActive }) {
   const draftBox = el('div');
 
   const saveDraft = () => setPref(DRAFT_PREF, draft);
-  const compactRecipes = () => recipes.map((r) => ({ id: r.RecipeId, title: r.Title, ingredients: ingredientList(r) }));
+  const compactRecipes = () => recipes.map((r) => ({ id: r.RecipeId, title: r.Title, ingredients: ingredientList(r), toTry: isToTry(r) }));
   const settings = () => {
     const count = Math.max(2, Math.min(12, Number.parseInt(countInput.value, 10) || 5));
     const servings = Number(String(servingsInput.value).replace(',', '.')) > 0 ? Number(String(servingsInput.value).replace(',', '.')) : 8;
@@ -200,10 +204,8 @@ export async function planPage({ container, isActive }) {
     const have = pantry.values();
     return { count, servings, wish: wishInput.value.trim(), have };
   };
-  const asLocked = (d) => (d.recipeId ? { recipeId: d.recipeId, title: d.title } : { title: d.idea.title, ingredients: d.idea.ingredients });
-  const fromAnswer = (x) => (x.recipeId
-    ? { recipeId: x.recipeId, title: recipesById().get(x.recipeId)?.Title || '', shares: x.shares }
-    : { idea: x.idea, title: x.idea.title, shares: x.shares });
+  const asLocked = (d) => ({ recipeId: d.recipeId, title: d.title });
+  const fromAnswer = (x) => ({ recipeId: x.recipeId, title: recipesById().get(x.recipeId)?.Title || '', shares: x.shares });
 
   async function ask({ keep, avoid, count }) {
     const s = settings();
@@ -212,7 +214,7 @@ export async function planPage({ container, isActive }) {
       recipes: compactRecipes(), locked: keep.map(asLocked), avoid: avoid.map((d) => ({ recipeId: d.recipeId, title: dishName(d) }))
     } });
     if (typeof res.remainingToday === 'number') status.textContent = t('cook.remaining', { n: res.remainingToday });
-    return res.dishes.map(fromAnswer);
+    return res.dishes.filter((x) => x.recipeId).map(fromAnswer);
   }
 
   async function run(fn) {
@@ -277,6 +279,7 @@ export async function planPage({ container, isActive }) {
       el('h3', {}, t('plan.draftTitle', { n: draft.dishes.length })),
       el('p', { class: 'muted small' }, t('plan.draftHint')),
       el('ul', { class: 'dish-list' }, draft.dishes.map((d, i) => dishCard(d, {
+        toTry: isToTry(recipesById().get(d.recipeId) || {}),
         draft: true, busy,
         onLock: () => { d.locked = !d.locked; saveDraft(); drawDraft(); },
         onSwap: () => swap(i)

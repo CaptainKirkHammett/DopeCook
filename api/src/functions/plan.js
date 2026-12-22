@@ -12,10 +12,7 @@ import { claimUse } from '../lib/usage.js';
 import { planTargets, buildPlanMessages, parsePlan, cleanIdea, MAX_DISHES } from '../lib/planner.js';
 import { parseId } from '../lib/recipe.js';
 import { serverError } from '../lib/respond.js';
-import { addDishImages } from '../lib/wiki.js';
-import { within } from '../lib/ai.js';
 
-const PHOTO_WAIT_MS = 8000;
 
 async function readJson(request) {
   try { return await request.json(); } catch { return null; }
@@ -30,18 +27,23 @@ app.http('planSuggest', {
     const config = aiConfig();
     if (!config) return { status: 503, jsonBody: { error: 'AI is not set up' } };
     const body = await readJson(request);
-    const recipes = cleanRecipes(body?.recipes) ?? [];
-    // Locked dishes: own recipes ({ recipeId, title }) or new ones ({ title, ingredients }).
-    const locked = (Array.isArray(body?.locked) ? body.locked : []).slice(0, MAX_DISHES).map((d) => (
-      parseId(d?.recipeId) ? { recipeId: parseId(d.recipeId), title: text(d?.title, 200) } : cleanIdea(d)
-    )).filter(Boolean);
-    const { total, fillOwn, fillNew } = planTargets(body?.count, locked);
-    if (fillOwn + fillNew === 0) return { status: 400, jsonBody: { error: 'Every dish is locked' } };
+    // "to try" (not cooked yet) comes with the phone's list; the AI includes at most one such recipe.
+    const toTry = new Set((Array.isArray(body?.recipes) ? body.recipes : []).filter((r) => r?.toTry === true).map((r) => parseId(r?.id)));
+    const recipes = (cleanRecipes(body?.recipes) ?? []).map((r) => ({ ...r, toTry: toTry.has(r.id) }));
+    // Locked dishes are own recipes ({ recipeId, title }); anything else is ignored.
+    const locked = (Array.isArray(body?.locked) ? body.locked : []).slice(0, MAX_DISHES)
+      .map((d) => parseId(d?.recipeId) && { recipeId: parseId(d.recipeId), title: text(d?.title, 200) }).filter(Boolean);
+    const { total, free } = planTargets(body?.count, locked);
+    if (free === 0) return { status: 400, jsonBody: { error: 'Every dish is locked' } };
     const avoid = (Array.isArray(body?.avoid) ? body.avoid : []).slice(0, 30);
     const avoidIds = avoid.map((a) => parseId(a?.recipeId)).filter(Boolean);
     const avoidTitles = strings(avoid.map((a) => a?.title), 30, 200);
+    // Nothing left to choose from: say so without spending an AI use.
+    const used = new Set([...locked.map((d) => d.recipeId), ...avoidIds]);
+    if (!recipes.some((r) => !used.has(r.id))) {
+      return { status: 422, jsonBody: { error: 'No other recipes to choose from.', code: 'no-recipes' } };
+    }
     const servings = Number(body?.servings) > 0 && Number(body.servings) <= 100 ? Number(body.servings) : 8;
-    const lang = body?.lang === 'en' ? 'en' : 'fi';
 
     const device = deviceFor(request, authConfig().secret);
     const withDevice = (res) => (device.cookie ? { ...res, cookies: [device.cookie] } : res);
@@ -50,25 +52,19 @@ app.http('planSuggest', {
       if (!decision.ok) return withDevice({ status: 429, jsonBody: { error: limitMessage(decision) } });
 
       const messages = buildPlanMessages({
-        total, fillOwn, fillNew, recipes, locked, servings, lang,
+        total, free, recipes, locked, servings,
         avoid: avoidTitles, have: strings(body?.have, 40, 60), wish: cleanTheme(body?.wish)
       });
       const { content, finishReason } = await callChat(messages, config);
       const dishes = parsePlan(content, {
         recipeIds: recipes.map((r) => r.id), lockedIds: locked.map((d) => d.recipeId).filter(Boolean),
-        avoidIds, avoidTitles: [...avoidTitles, ...locked.filter((d) => !d.recipeId).map((d) => d.title)],
-        free: fillOwn + fillNew
+        avoidIds, free
       });
       if (!dishes.length) {
         checkFinished(finishReason);
         return withDevice({ status: 422, jsonBody: { error: "The AI couldn't put a set together. Try again." } });
       }
-      // Wikipedia photos for the new dishes, like the ideas screen; missing ones are skipped.
-      const ideas = dishes.filter((d) => d.idea).map((d) => d.idea);
-      const pictured = ideas.length ? await within(addDishImages(ideas, { timeoutMs: 3000 }), PHOTO_WAIT_MS, ideas) : [];
-      let k = 0;
-      const withPhotos = dishes.map((d) => (d.idea ? { ...d, idea: pictured[k++] || d.idea } : d));
-      return withDevice({ status: 200, jsonBody: { dishes: withPhotos, remainingToday: Math.max(0, decision.remaining) } });
+      return withDevice({ status: 200, jsonBody: { dishes, remainingToday: Math.max(0, decision.remaining) } });
     } catch (err) {
       if (err instanceof AiError) return withDevice({ status: err.status, jsonBody: { error: err.message } });
       return serverError(context, err);
