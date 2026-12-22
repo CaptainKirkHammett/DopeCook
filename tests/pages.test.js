@@ -915,6 +915,17 @@ test('frontend pages render and talk to the API correctly', async (t) => {
     await tick();
     assert.ok(calls.some((c) => c.url === '/api/meal-plan/items/11' && c.body.cooked === true));
     assert.match($('.plan-current').textContent, /1 still to eat/);
+    // delete the plan (asks first)
+    responses['DELETE /api/meal-plan'] = [204, null];
+    globalThis.confirm = () => false;
+    $$('.plan-current button').find((b) => /Delete meal plan/.test(b.textContent)).click();
+    await tick();
+    assert.ok(!calls.some((c) => c.method === 'DELETE' && c.url === '/api/meal-plan'), 'cancel keeps the plan');
+    globalThis.confirm = () => true;
+    $$('.plan-current button').find((b) => /Delete meal plan/.test(b.textContent)).click();
+    await tick(50);
+    assert.ok(calls.some((c) => c.method === 'DELETE' && c.url === '/api/meal-plan'));
+    assert.match($('.plan-current').textContent, /No meal plan yet/);
     responses['GET /api/recipes'] = listBefore;
     setAiEnabled(false);
   });

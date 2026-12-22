@@ -163,3 +163,19 @@ app.http('mealPlanCooked', {
     }
   }, { write: true })
 });
+
+// Delete the family's meal plan. Only the newest plan is ever shown, so all plans go
+// (otherwise an older one would come back as "current"); items are removed by ON DELETE CASCADE.
+app.http('mealPlanDelete', {
+  methods: ['DELETE'],
+  authLevel: 'anonymous',
+  route: 'meal-plan',
+  handler: requireAuth(async (request, context) => {
+    try {
+      await query('DELETE FROM dbo.MealPlans;');
+      return { status: 204 };
+    } catch (err) {
+      return serverError(context, err);
+    }
+  }, { write: true })
+});

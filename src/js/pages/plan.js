@@ -143,6 +143,19 @@ export async function planPage({ container, isActive }) {
   const currentBox = el('section', { class: 'card stack plan-current' });
   const plannerBox = el('section', { class: 'card stack plan-planner' });
 
+  async function deletePlan() {
+    if (!confirm(t('plan.deleteConfirm'))) return;
+    try {
+      await api('meal-plan', { method: 'DELETE' });
+      current = null;
+      writeCache(PLAN_CACHE, null);
+      toast(t('plan.deleted'));
+      if (isActive()) drawCurrent();
+    } catch (err) {
+      if (err.status !== 401) toast(err.message);
+    }
+  }
+
   // ---- current set (shared) ----
   async function drawCurrent() {
     if (!current) {
@@ -169,7 +182,9 @@ export async function planPage({ container, isActive }) {
         }
       }))),
       el('h3', {}, t('plan.shoppingList')),
-      listBox);
+      listBox,
+      canEdit() && el('div', { class: 'page-actions plan-delete' },
+        el('button', { type: 'button', class: 'btn btn-quiet', onclick: deletePlan }, t('plan.delete'))));
     const have = Array.isArray(getPref('pantry')) ? getPref('pantry') : [];
     const rows = buildShoppingList(await shoppingDishes(items.filter((d) => !d.cooked), recipesById()), { servings: current.servings, have, unitLabel: displayUnit });
     if (isActive()) render(listBox, shoppingBlock(rows));
