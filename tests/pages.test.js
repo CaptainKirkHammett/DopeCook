@@ -906,6 +906,7 @@ test('frontend pages render and talk to the API correctly', async (t) => {
     assert.equal($$('.plan-planner .dish-card').length, 0, 'draft gone after accepting');
     const current = $('.plan-current');
     assert.match(current.textContent, /2 dishes, 2 still to eat/);
+    assert.ok(current.querySelector('.plan-delete').compareDocumentPosition(current.querySelector('.dish-list')) & 4, 'delete button above the dishes');
     // shopping list: both are own recipes for 4 (the mock pancakes reuse the soup's 400 g salmon) → summed, with amounts
     assert.match(current.querySelector('.shopping').textContent, /salmon 800 g/);
 

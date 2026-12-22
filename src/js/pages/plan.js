@@ -170,6 +170,9 @@ export async function planPage({ container, isActive }) {
       el('p', { class: 'muted small' }, t('plan.summary', {
         n: items.length, left, servings: localNumber(current.servings), date: localDate(current.acceptedAt)
       }), current.wish ? ` · ${current.wish}` : ''),
+      // Delete sits at the top, before the dishes and the shopping list.
+      canEdit() && el('div', { class: 'page-actions plan-delete' },
+        el('button', { type: 'button', class: 'btn btn-quiet btn-compact', onclick: deletePlan }, t('plan.delete'))),
       el('ul', { class: 'dish-list' }, items.map((d) => dishCard(d, {
         toTry: isToTry(recipesById().get(d.recipeId) || {}),
         onCooked: async (cooked) => {
@@ -182,9 +185,7 @@ export async function planPage({ container, isActive }) {
         }
       }))),
       el('h3', {}, t('plan.shoppingList')),
-      listBox,
-      canEdit() && el('div', { class: 'page-actions plan-delete' },
-        el('button', { type: 'button', class: 'btn btn-quiet', onclick: deletePlan }, t('plan.delete'))));
+      listBox);
     const have = Array.isArray(getPref('pantry')) ? getPref('pantry') : [];
     const rows = buildShoppingList(await shoppingDishes(items.filter((d) => !d.cooked), recipesById()), { servings: current.servings, have, unitLabel: displayUnit });
     if (isActive()) render(listBox, shoppingBlock(rows));
