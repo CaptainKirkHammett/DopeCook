@@ -177,15 +177,18 @@ export async function planPage({ container, isActive }) {
       if (selectedId === null) setPref('planHidden', null);
       loadCurrent(selectedId);
     });
-    return el('div', { class: 'plan-topbar' },
-      history.length > 0 && select,
-      el('button', { type: 'button', class: 'btn btn-quiet btn-compact plan-new', onclick: startNew }, t('plan.newButton')));
+    return history.length > 0 && el('div', { class: 'plan-topbar' }, select);
   }
+
+  /** "Ruokalista" title; with a plan on screen, the "New" button sits next to it. */
+  const titleBar = (withNew) => el('div', { class: 'plan-titlebar' },
+    el('h2', {}, t('plan.title')),
+    withNew && el('button', { type: 'button', class: 'btn btn-quiet btn-compact plan-new', onclick: startNew }, t('plan.newButton')));
 
   // ---- current set (shared) ----
   async function drawCurrent() {
     if (!current || hiddenNow()) {
-      render(currentBox, el('h2', {}, t('plan.title')), topBar(null),
+      render(currentBox, titleBar(false), topBar(null),
         el('p', { class: 'muted' }, history.length ? t('plan.emptyPage') : t('plan.noPlan')));
       return;
     }
@@ -193,7 +196,7 @@ export async function planPage({ container, isActive }) {
     const left = items.filter((d) => !d.cooked).length;
     const listBox = el('div', {}, el('p', { class: 'muted small' }, t('common.loading')));
     render(currentBox,
-      el('h2', {}, t('plan.title')),
+      titleBar(true),
       el('p', { class: 'muted small' }, t('plan.summary', {
         n: items.length, left, servings: localNumber(current.servings), date: localDate(current.acceptedAt)
       }), current.wish ? ` · ${current.wish}` : ''),

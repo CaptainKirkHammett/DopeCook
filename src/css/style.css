@@ -829,4 +829,5 @@ a.dish-name { color: var(--neon-blue); }
 .dish-kind.try { color: var(--neon-yellow); }
 .plan-topbar { display: flex; gap: 0.5rem; align-items: center; }
 .plan-topbar select { flex: 1; min-width: 0; }
-.plan-topbar .plan-new { margin-left: auto; flex: none; }
+.plan-titlebar { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
+.plan-titlebar h2 { margin: 0; }

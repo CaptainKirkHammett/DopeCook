@@ -906,7 +906,7 @@ test('frontend pages render and talk to the API correctly', async (t) => {
     assert.equal($$('.plan-planner .dish-card').length, 0, 'draft gone after accepting');
     const current = $('.plan-current');
     assert.match(current.textContent, /2 dishes, 2 still to eat/);
-    assert.ok(current.querySelector('.plan-topbar').compareDocumentPosition(current.querySelector('.dish-list')) & 4, 'dropdown and New above the dishes');
+    assert.ok(current.querySelector('.plan-titlebar .plan-new'), 'New next to the title');
     // shopping list: both are own recipes for 4 (the mock pancakes reuse the soup's 400 g salmon) → summed, with amounts
     assert.match(current.querySelector('.shopping').textContent, /salmon 800 g/);
 
@@ -933,6 +933,7 @@ test('frontend pages render and talk to the API correctly', async (t) => {
     await tick(50);
     assert.ok(calls.some((c) => c.url === '/api/meal-plan?id=1'));
     assert.match($('.plan-current').textContent, /Meatballs/);
+    assert.ok($('.plan-titlebar .plan-new'), 'New sits next to the title');
     assert.equal($('#plan-history').value, '1');
 
     // "New" empties the page (shown plan + at-home chips); saved plans stay in the dropdown
@@ -940,6 +941,7 @@ test('frontend pages render and talk to the API correctly', async (t) => {
     await tick(50);
     assert.match($('.plan-current').textContent, /Page cleared/);
     assert.equal($$('.plan-planner .have-chip').length, 0, 'at-home chips cleared');
+    assert.equal($('.plan-new'), null, 'no New button when no plan is shown');
     assert.deepEqual(JSON.parse(dom.window.localStorage.getItem('dc:pref:pantry')), []);
     assert.equal($('#plan-history').options.length, 3, 'placeholder + two saved plans');
     assert.ok(!calls.some((c) => c.method === 'DELETE' && c.url.startsWith('/api/meal-plan')), 'nothing is deleted');
