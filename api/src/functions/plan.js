@@ -76,18 +76,28 @@ app.http('mealPlanGet', {
   methods: ['GET'],
   authLevel: 'anonymous',
   route: 'meal-plan',
+  // ?id=N shows an older plan; without it (or with an unknown id) the newest. Also returns the list of
+  // all saved plans (newest first) for the history dropdown. Plans are never deleted.
   handler: requireAuth(async (request, context) => {
+    const wanted = parseId(request.query.get('id'));
     try {
       const result = await query(
-        `DECLARE @plan INT = (SELECT TOP 1 PlanId FROM dbo.MealPlans ORDER BY AcceptedAt DESC, PlanId DESC);
+        `DECLARE @plan INT = COALESCE(
+           (SELECT PlanId FROM dbo.MealPlans WHERE PlanId = @id),
+           (SELECT TOP 1 PlanId FROM dbo.MealPlans ORDER BY AcceptedAt DESC, PlanId DESC));
          SELECT PlanId, Servings, Wish, AcceptedAt FROM dbo.MealPlans WHERE PlanId = @plan;
          SELECT i.ItemId, i.RecipeId, COALESCE(r.Title, i.Title) AS Title, i.IdeaJson, i.Shares, i.Cooked,
                 CAST(CASE WHEN r.RecipeId IS NULL OR r.IsHidden = 1 THEN 0 ELSE 1 END AS BIT) AS RecipeAvailable
          FROM dbo.MealPlanItems i LEFT JOIN dbo.Recipes r ON r.RecipeId = i.RecipeId
-         WHERE i.PlanId = @plan ORDER BY i.SortOrder;`
+         WHERE i.PlanId = @plan ORDER BY i.SortOrder;
+         SELECT TOP 200 p.PlanId, p.AcceptedAt, p.Wish,
+                (SELECT COUNT(*) FROM dbo.MealPlanItems i WHERE i.PlanId = p.PlanId) AS Dishes
+         FROM dbo.MealPlans p ORDER BY p.AcceptedAt DESC, p.PlanId DESC;`,
+        (r) => r.input('id', sql.Int, wanted)
       );
-      const [plans, items] = result.recordsets;
-      if (!plans.length) return { status: 200, jsonBody: { plan: null } };
+      const [plans, items, history] = result.recordsets;
+      const saved = history.map((h) => ({ id: h.PlanId, acceptedAt: h.AcceptedAt, wish: h.Wish, dishes: h.Dishes }));
+      if (!plans.length) return { status: 200, jsonBody: { plan: null, plans: saved } };
       const parse = (s, fallback) => { try { return JSON.parse(s); } catch { return fallback; } };
       return {
         status: 200,
@@ -99,7 +109,8 @@ app.http('mealPlanGet', {
               idea: i.IdeaJson ? parse(i.IdeaJson, null) : null,
               shares: i.Shares ? i.Shares.split('|').filter(Boolean) : [], cooked: Boolean(i.Cooked)
             }))
-          }
+          },
+          plans: saved
         }
       };
     } catch (err) {
@@ -164,18 +175,3 @@ app.http('mealPlanCooked', {
   }, { write: true })
 });
 
-// Delete the family's meal plan. Only the newest plan is ever shown, so all plans go
-// (otherwise an older one would come back as "current"); items are removed by ON DELETE CASCADE.
-app.http('mealPlanDelete', {
-  methods: ['DELETE'],
-  authLevel: 'anonymous',
-  route: 'meal-plan',
-  handler: requireAuth(async (request, context) => {
-    try {
-      await query('DELETE FROM dbo.MealPlans;');
-      return { status: 204 };
-    } catch (err) {
-      return serverError(context, err);
-    }
-  }, { write: true })
-});

@@ -827,3 +827,6 @@ a.dish-name { color: var(--neon-blue); }
 .chips:empty { display: none; }
 .page-actions > span:empty { display: none; }
 .dish-kind.try { color: var(--neon-yellow); }
+.plan-topbar { display: flex; gap: 0.5rem; align-items: center; }
+.plan-topbar select { flex: 1; min-width: 0; }
+.plan-topbar .plan-new { margin-left: auto; flex: none; }

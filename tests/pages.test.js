@@ -906,7 +906,7 @@ test('frontend pages render and talk to the API correctly', async (t) => {
     assert.equal($$('.plan-planner .dish-card').length, 0, 'draft gone after accepting');
     const current = $('.plan-current');
     assert.match(current.textContent, /2 dishes, 2 still to eat/);
-    assert.ok(current.querySelector('.plan-delete').compareDocumentPosition(current.querySelector('.dish-list')) & 4, 'delete button above the dishes');
+    assert.ok(current.querySelector('.plan-topbar').compareDocumentPosition(current.querySelector('.dish-list')) & 4, 'dropdown and New above the dishes');
     // shopping list: both are own recipes for 4 (the mock pancakes reuse the soup's 400 g salmon) → summed, with amounts
     assert.match(current.querySelector('.shopping').textContent, /salmon 800 g/);
 
@@ -916,17 +916,37 @@ test('frontend pages render and talk to the API correctly', async (t) => {
     await tick();
     assert.ok(calls.some((c) => c.url === '/api/meal-plan/items/11' && c.body.cooked === true));
     assert.match($('.plan-current').textContent, /1 still to eat/);
-    // delete the plan (asks first)
-    responses['DELETE /api/meal-plan'] = [204, null];
-    globalThis.confirm = () => false;
-    $$('.plan-current button').find((b) => /Delete meal plan/.test(b.textContent)).click();
-    await tick();
-    assert.ok(!calls.some((c) => c.method === 'DELETE' && c.url === '/api/meal-plan'), 'cancel keeps the plan');
-    globalThis.confirm = () => true;
-    $$('.plan-current button').find((b) => /Delete meal plan/.test(b.textContent)).click();
+    // saved plans: a dropdown of all of them, newest first
+    const older = { id: 1, servings: 8, wish: 'joulu', acceptedAt: '2026-12-01T10:00:00Z', items: [
+      { id: 5, recipeId: 10, title: 'Meatballs', idea: null, shares: [], cooked: true }] };
+    const plansList = [{ id: 2, acceptedAt: '2026-12-22T10:00:00Z', wish: '', dishes: 2 }, { id: 1, acceptedAt: '2026-12-01T10:00:00Z', wish: 'joulu', dishes: 1 }];
+    responses['GET /api/meal-plan'][1].plans = plansList;
+    responses['GET /api/meal-plan?id=1'] = [200, { plan: older, plans: plansList }];
+    await go(dom, '#/plan');
     await tick(50);
-    assert.ok(calls.some((c) => c.method === 'DELETE' && c.url === '/api/meal-plan'));
-    assert.match($('.plan-current').textContent, /No meal plan yet/);
+    const select = $('#plan-history');
+    assert.equal(select.options.length, 2);
+    assert.match(select.options[0].textContent, /2 dishes.*newest/);
+    assert.match(select.options[1].textContent, /1 dishes · joulu/);
+    select.value = '1';
+    select.dispatchEvent(new dom.window.Event('change'));
+    await tick(50);
+    assert.ok(calls.some((c) => c.url === '/api/meal-plan?id=1'));
+    assert.match($('.plan-current').textContent, /Meatballs/);
+    assert.equal($('#plan-history').value, '1');
+
+    // "New" empties the page (shown plan + at-home chips); saved plans stay in the dropdown
+    $('.plan-new').click();
+    await tick(50);
+    assert.match($('.plan-current').textContent, /Page cleared/);
+    assert.equal($$('.plan-planner .have-chip').length, 0, 'at-home chips cleared');
+    assert.deepEqual(JSON.parse(dom.window.localStorage.getItem('dc:pref:pantry')), []);
+    assert.equal($('#plan-history').options.length, 3, 'placeholder + two saved plans');
+    assert.ok(!calls.some((c) => c.method === 'DELETE' && c.url.startsWith('/api/meal-plan')), 'nothing is deleted');
+    // still empty after coming back, until a plan is picked or a new one accepted
+    await go(dom, '#/plan');
+    await tick(50);
+    assert.match($('.plan-current').textContent, /Page cleared/);
     responses['GET /api/recipes'] = listBefore;
     setAiEnabled(false);
   });

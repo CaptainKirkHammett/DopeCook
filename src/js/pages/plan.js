@@ -137,29 +137,56 @@ const searchLink = (name) => el('a', {
 
 export async function planPage({ container, isActive }) {
   let recipes = readCache(keys.list) || [];
-  let current = readCache(PLAN_CACHE);
+  // The shown plan. Every accepted plan stays saved; the newest is shown unless another is picked
+  // from the dropdown, or "New" emptied the page on this phone (planHidden = the newest plan's id then).
+  const cached = readCache(PLAN_CACHE);
+  let current = cached?.plan ?? null;
+  let history = Array.isArray(cached?.plans) ? cached.plans : [];
+  let selectedId = null;
+  const newestId = () => history[0]?.id ?? null;
+  const hiddenNow = () => selectedId === null && newestId() !== null && getPref('planHidden') === newestId();
   const recipesById = () => new Map(recipes.map((r) => [r.RecipeId, r]));
 
   const currentBox = el('section', { class: 'card stack plan-current' });
   const plannerBox = el('section', { class: 'card stack plan-planner' });
 
-  async function deletePlan() {
-    if (!confirm(t('plan.deleteConfirm'))) return;
-    try {
-      await api('meal-plan', { method: 'DELETE' });
-      current = null;
-      writeCache(PLAN_CACHE, null);
-      toast(t('plan.deleted'));
-      if (isActive()) drawCurrent();
-    } catch (err) {
-      if (err.status !== 401) toast(err.message);
-    }
+  /** "New": empty this page (shown plan, at-home ingredients, suggestion) to start a new plan. Saved plans stay. */
+  function startNew() {
+    setPref('planHidden', newestId());
+    selectedId = null;
+    pantry.clear();
+    wishInput.value = '';
+    setPref('planWish', '');
+    draft = null;
+    setPref(DRAFT_PREF, null);
+    status.textContent = '';
+    drawCurrent();
+    drawDraft();
+  }
+
+  /** Dropdown of saved plans (newest first), plus the "New" button. */
+  function topBar(shownId) {
+    const select = el('select', { id: 'plan-history', 'aria-label': t('plan.history') },
+      shownId === null && el('option', { value: '', selected: true }, t('plan.pickOld')),
+      history.map((h, i) => el('option', { value: String(h.id), selected: h.id === shownId },
+        `${localDate(h.acceptedAt)} · ${t('plan.dishes', { n: h.dishes })}${h.wish ? ` · ${h.wish}` : ''}${i === 0 ? ` (${t('plan.newest')})` : ''}`)));
+    select.addEventListener('change', () => {
+      const id = Number(select.value);
+      if (!id) return;
+      selectedId = id === newestId() ? null : id;
+      if (selectedId === null) setPref('planHidden', null);
+      loadCurrent(selectedId);
+    });
+    return el('div', { class: 'plan-topbar' },
+      history.length > 0 && select,
+      el('button', { type: 'button', class: 'btn btn-quiet btn-compact plan-new', onclick: startNew }, t('plan.newButton')));
   }
 
   // ---- current set (shared) ----
   async function drawCurrent() {
-    if (!current) {
-      render(currentBox, el('h2', {}, t('plan.title')), el('p', { class: 'muted' }, t('plan.noPlan')));
+    if (!current || hiddenNow()) {
+      render(currentBox, el('h2', {}, t('plan.title')), topBar(null),
+        el('p', { class: 'muted' }, history.length ? t('plan.emptyPage') : t('plan.noPlan')));
       return;
     }
     const items = current.items || [];
@@ -170,14 +197,12 @@ export async function planPage({ container, isActive }) {
       el('p', { class: 'muted small' }, t('plan.summary', {
         n: items.length, left, servings: localNumber(current.servings), date: localDate(current.acceptedAt)
       }), current.wish ? ` · ${current.wish}` : ''),
-      // Delete sits at the top, before the dishes and the shopping list.
-      canEdit() && el('div', { class: 'page-actions plan-delete' },
-        el('button', { type: 'button', class: 'btn btn-quiet btn-compact', onclick: deletePlan }, t('plan.delete'))),
+      topBar(current.id),
       el('ul', { class: 'dish-list' }, items.map((d) => dishCard(d, {
         toTry: isToTry(recipesById().get(d.recipeId) || {}),
         onCooked: async (cooked) => {
           d.cooked = cooked;
-          writeCache(PLAN_CACHE, current);
+          if (selectedId === null) writeCache(PLAN_CACHE, { plan: current, plans: history });
           try { await api(`meal-plan/items/${d.id}`, { method: 'PUT', body: { cooked } }); } catch (err) {
             if (err.status !== 401) toast(err.message);
           }
@@ -279,7 +304,9 @@ export async function planPage({ container, isActive }) {
       draft = null;
       setPref(DRAFT_PREF, null);
       toast(t('plan.accepted'));
-      await loadCurrent();
+      selectedId = null;
+      setPref('planHidden', null);
+      await loadCurrent(null);
     } catch (err) {
       if (err.status !== 401) toast(err.message);
     } finally {
@@ -323,11 +350,12 @@ export async function planPage({ container, isActive }) {
     drawDraft();
   }
 
-  async function loadCurrent() {
+  async function loadCurrent(id = selectedId) {
     try {
-      const res = await api('meal-plan', { quiet: Boolean(current) });
+      const res = await api(id ? `meal-plan?id=${id}` : 'meal-plan', { quiet: Boolean(current) });
       current = res.plan;
-      writeCache(PLAN_CACHE, current);
+      history = Array.isArray(res.plans) ? res.plans : [];
+      if (!id) writeCache(PLAN_CACHE, { plan: current, plans: history });
     } catch (err) {
       if (err.status === 401) return;
       if (!current) render(currentBox, el('h2', {}, t('plan.title')), el('p', { class: 'status error' }, err.message));

@@ -80,6 +80,7 @@ export function chipInput({ id = 'have-input', listId = 'have-suggestions', init
   return {
     row, suggestions, chips,
     setNames(list) { names = list || []; drawSuggestions(); },
-    values: () => [...have]
+    values: () => [...have],
+    clear() { have = []; changed(); }
   };
 }
